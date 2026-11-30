@@ -1,4 +1,4 @@
-﻿/* =========================================
+/* =========================================
    CUSTOM THEMES FOR DON POLLO MUSIC
    ========================================= */
 
@@ -613,7 +613,7 @@
   z-index: 100 !important;
 }
 
-/* â”€â”€ Content Cards â€” Glassmorphism â”€â”€ */
+/* ── Content Cards — Glassmorphism ── */
 .theme-vibrant .song-card,
 .theme-vibrant .rec-card {
   background: rgba(255, 255, 255, 0.04) !important;

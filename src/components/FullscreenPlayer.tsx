@@ -15,7 +15,7 @@ interface FullscreenPlayerProps {
   loopMode: 'off' | 'all' | 'one';
   showWidgetOverlay: boolean;
   setShowWidgetOverlay: (val: boolean) => void;
-  lyricsData: { time: number; text: string; romanizedText?: string; isInstrumental?: boolean; words?: LyricWord[] }[] | null;
+  lyricsData: { time: number; text: string; romanizedText?: string; romanizedWords?: LyricWord[]; isInstrumental?: boolean; words?: LyricWord[] }[] | null;
   lyricsContributor?: string | null;
   plainLyrics: string;
   lyricsOffset: number;
@@ -212,7 +212,7 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
           <div className="fs-art-container" onMouseEnter={() => setShowWidgetOverlay(true)} onMouseLeave={() => setShowWidgetOverlay(false)}>
               <img
                 key={currentSong?.id || 'art'}
-                src={(getCleanThumbnail(currentSong?.thumbnail) || getHighResImage(currentSong?.cover))}
+                src={getHighResImage(currentSong?.cover || currentSong?.thumbnail)}
                 onError={handleImgError}
                 alt="art"
                 className="fs-art"
@@ -277,8 +277,10 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                   );
                 }
                 const transLine = showLyricTranslation && translatedLyrics?.[idx];
-                const displayLineText = showRomanized && line.romanizedText ? line.romanizedText : line.text;
-                const hasRealWords = Boolean(line.words && line.words.length > 0 && !(showRomanized && line.romanizedText));
+                const isRomanizedActive = Boolean(showRomanized && line.romanizedText);
+                const displayLineText = isRomanizedActive ? line.romanizedText! : line.text;
+                const activeWords = isRomanizedActive ? line.romanizedWords : line.words;
+                const hasRealWords = Boolean(activeWords && activeWords.length > 0);
                 return (
                   <div key={idx} data-lyric-idx={idx} className={`fs-lyric-line ${isActive ? 'active' : ''}`} onClick={() => jumpToLyric(line.time)}>
                     <div>
@@ -289,7 +291,7 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                           lineEndTime={nextLineTime}
                           currentTime={effectiveProgress}
                           isPlaying={isPlaying}
-                          enhancedWords={line.words}
+                          enhancedWords={activeWords}
                           activeColor="#FFFFFF"
                           inactiveColor="rgba(255, 255, 255, 0.36)"
                         />

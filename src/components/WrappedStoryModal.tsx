@@ -29,7 +29,7 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
   return (
     <div className="wrapped-story-modal-overlay" onClick={onClose}>
-      {wrappedData.topSongs?.[0]?.song && (
+      {wrappedData.topSongs?.[0]?.song?.id && wrappedData.topSongs[0].song.id !== 'null' && (
         <audio
           autoPlay
           loop

@@ -1,11 +1,18 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   DownloadCloud, Paintbrush, UserCircle, RefreshCw, LogOut, LogIn, Check,
   Globe, Volume2, RotateCcw, Settings, Headphones, Library, Trash2,
-  Zap, Radio, Timer
+  Zap, Radio, Timer, Cpu, ChevronDown, ChevronUp, Sparkles
 } from 'lucide-react';
 import type { DiscordUser } from '../utils/mediaHelpers';
 import type { Language } from '../translations';
+import {
+  DEFAULT_PERFORMANCE_CONFIG,
+  RAM_MODE_PRESETS,
+  detectRamPreset,
+  normalizePerformanceConfig,
+  type PerformanceConfig,
+} from '../utils/performanceConfig';
 
 declare const __APP_VERSION__: string;
 
@@ -30,6 +37,8 @@ interface SettingsPageProps {
   volume: number;
   setVolume: (v: number) => void;
   searchCacheRef: React.MutableRefObject<Record<string, any>>;
+  profileCacheRef?: React.MutableRefObject<Record<string, any>>;
+  onApplyPerformanceConfig?: (cfg: PerformanceConfig, shouldRestart: boolean) => Promise<void> | void;
   isGuest: boolean;
   activePartyId: string | null;
   customEqPresets: { name: string; bands: number[] }[];
@@ -69,6 +78,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   volume,
   setVolume,
   searchCacheRef,
+  profileCacheRef,
+  onApplyPerformanceConfig,
   isGuest,
   activePartyId,
   customEqPresets,
@@ -85,7 +96,119 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   handleClearCache,
   showToast,
   t,
-}) => (
+}) => {
+  const activePerf: PerformanceConfig = normalizePerformanceConfig(settings?.performance || DEFAULT_PERFORMANCE_CONFIG);
+  const [bootChromiumFlags] = useState<boolean>(() => Boolean(activePerf.chromiumMemoryFlags));
+  const [bootDisableHwAccel] = useState<boolean>(() => Boolean(activePerf.disableHardwareAcceleration));
+  const [bootRamMode] = useState<string>(() => activePerf.ramMode);
+  const [showAdvancedRam, setShowAdvancedRam] = useState(false);
+  const [isRestarting, setIsRestarting] = useState(false);
+  const [isTrimmingRam, setIsTrimmingRam] = useState(false);
+  const [ramMetrics, setRamMetrics] = useState<{
+    totalMB: number;
+    browserMB: number;
+    rendererMB: number;
+    gpuMB: number;
+    otherMB: number;
+    processCount: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const api = (window as any).electronAPI;
+    if (!api?.getRamUsage) return;
+    let alive = true;
+    const poll = () => {
+      api.getRamUsage().then((m: any) => {
+        if (alive && m && typeof m.totalMB === 'number') setRamMetrics(m);
+      }).catch(() => { });
+    };
+    poll();
+    const timer = setInterval(poll, 3000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const needsStartupRestart =
+    activePerf.chromiumMemoryFlags !== bootChromiumFlags ||
+    activePerf.disableHardwareAcceleration !== bootDisableHwAccel ||
+    (activePerf.chromiumMemoryFlags && (activePerf.ramMode === 'ultra') !== (bootRamMode === 'ultra'));
+
+  const applyInstantPerf = async (next: PerformanceConfig, label?: string) => {
+    try {
+      if (onApplyPerformanceConfig) {
+        await onApplyPerformanceConfig(next, false);
+      }
+      const api = (window as any).electronAPI;
+      if (next.autoTrimMemory && api?.trimMemoryNow) {
+        const res = await api.trimMemoryNow();
+        if (res?.metrics) setRamMetrics(res.metrics);
+      }
+      if (label) {
+        showToast(t('perfModeActivatedToast', { '0': label }), 'success');
+      }
+    } catch { }
+  };
+
+  const selectPreset = (presetKey: 'normal' | 'balanced' | 'ultra') => {
+    const next = { ...RAM_MODE_PRESETS[presetKey] };
+    const labelMap = {
+      normal: t('perfPresetNormal'),
+      balanced: t('perfPresetBalanced'),
+      ultra: t('perfPresetUltra'),
+    };
+    applyInstantPerf(next, labelMap[presetKey]);
+  };
+
+  const togglePerfOption = (key: keyof Omit<PerformanceConfig, 'ramMode'>) => {
+    const updated: PerformanceConfig = { ...activePerf, [key]: !activePerf[key] };
+    updated.ramMode = detectRamPreset(updated);
+    applyInstantPerf(updated);
+  };
+
+  const handleTrimMemoryNow = async () => {
+    if (isTrimmingRam) return;
+    setIsTrimmingRam(true);
+    try {
+      searchCacheRef.current = {};
+      if (profileCacheRef) profileCacheRef.current = {};
+      const api = (window as any).electronAPI;
+      if (api?.trimMemoryNow) {
+        const res = await api.trimMemoryNow();
+        if (res?.metrics) setRamMetrics(res.metrics);
+        const freed = res?.freedMB ?? 0;
+        showToast(
+          t('perfTrimDoneToast', { '0': String(res?.afterMB ?? 0) }) +
+          (freed > 0 ? ` (-${freed} MB)` : ''),
+          'success'
+        );
+      } else {
+        showToast(t('perfTrimInMemoryToast'), 'success');
+      }
+    } catch {
+      showToast(t('perfTrimErrorToast'), 'error');
+    } finally {
+      setIsTrimmingRam(false);
+    }
+  };
+
+  const handleOptionalRestart = async () => {
+    if (isRestarting) return;
+    setIsRestarting(true);
+    try {
+      const api = (window as any).electronAPI;
+      if (api?.relaunchApp) {
+        await api.relaunchApp();
+      } else {
+        window.location.reload();
+      }
+    } finally {
+      setIsRestarting(false);
+    }
+  };
+
+  return (
   <div className="page-content">
     <div className="page-header">
       <h1>{t('settingsTitle')}</h1>
@@ -908,5 +1031,189 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <span style={{ color: 'var(--text-muted)', fontSize: '13px' }}>v{__APP_VERSION__ || '1.0.0-BETA'}</span>
       </div>
     </div>
+
+    {/* ─── PERFORMANCE & RAM MANAGEMENT (100% OPT-IN) ─── */}
+    <div className="settings-section" style={{ marginTop: '24px' }}>
+      <div className="settings-section-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <Cpu size={20} color="var(--accent-primary)" /> {t('perfSectionTitle')}
+        </span>
+        {ramMetrics && (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '4px 12px' }}>
+            <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>{t('perfLiveRamLabel')}: {ramMetrics.totalMB} MB</span>
+            <span style={{ opacity: 0.6 }}>•</span>
+            <span>UI {ramMetrics.rendererMB} MB</span>
+            <span style={{ opacity: 0.6 }}>•</span>
+            <span>GPU {ramMetrics.gpuMB} MB</span>
+          </div>
+        )}
+      </div>
+
+      <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '6px', marginBottom: '16px', lineHeight: 1.5 }}>
+        {t('perfSectionSubtitle')}
+      </p>
+
+      {/* 3 Preset Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px', marginBottom: '16px' }}>
+        {([
+          {
+            key: 'normal' as const,
+            title: t('perfPresetNormal'),
+            desc: t('perfPresetNormalDesc'),
+            badge: t('perfBadgeDefault'),
+            accent: 'var(--accent-primary)',
+          },
+          {
+            key: 'balanced' as const,
+            title: t('perfPresetBalanced'),
+            desc: t('perfPresetBalancedDesc'),
+            badge: '-25% ~ -40% RAM',
+            accent: '#10b981',
+          },
+          {
+            key: 'ultra' as const,
+            title: t('perfPresetUltra'),
+            desc: t('perfPresetUltraDesc'),
+            badge: '-45% ~ -55% RAM',
+            accent: '#f59e0b',
+          },
+        ]).map((preset) => {
+          const isSelected = activePerf.ramMode === preset.key;
+          return (
+            <button
+              key={preset.key}
+              type="button"
+              onClick={() => selectPreset(preset.key)}
+              style={{
+                textAlign: 'left',
+                padding: '14px 16px',
+                borderRadius: '12px',
+                cursor: 'pointer',
+                background: isSelected ? 'rgba(var(--accent-primary-rgb, 88, 101, 242), 0.14)' : 'rgba(255,255,255,0.025)',
+                border: isSelected ? `1.5px solid ${preset.accent}` : '1px solid var(--border-color)',
+                color: 'var(--text-primary)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+                transition: 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background-color 0.2s ease',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', width: '100%' }}>
+                <span style={{ fontWeight: 700, fontSize: '14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  {isSelected && <Check size={14} color={preset.accent} />}
+                  {preset.title}
+                </span>
+                <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', color: preset.accent, whiteSpace: 'nowrap' }}>
+                  {preset.badge}
+                </span>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                {preset.desc}
+              </div>
+              {isSelected && (
+                <div style={{ fontSize: '10px', color: '#23a559', fontWeight: 700, marginTop: '2px' }}>
+                  ● {t('perfBadgeActive')}
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Quick Actions Row: Advanced Toggle + Trim Memory Now */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: showAdvancedRam ? '14px' : '0' }}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => setShowAdvancedRam((v) => !v)}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '7px 12px' }}
+        >
+          {showAdvancedRam ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          <span>{t('perfAdvancedToggle')}</span>
+          {activePerf.ramMode === 'custom' && (
+            <span style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '6px', background: 'var(--accent-primary)', color: '#fff', fontWeight: 700 }}>{t('perfBadgeCustom')}</span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={handleTrimMemoryNow}
+          disabled={isTrimmingRam}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '7px 12px' }}
+        >
+          <Sparkles size={14} color="var(--accent-primary)" />
+          <span>{isTrimmingRam ? '...' : t('perfTrimNowBtn')}</span>
+        </button>
+      </div>
+
+      {/* Collapsible Individual Toggles — Instant Apply */}
+      {showAdvancedRam && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '14px', borderRadius: '10px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-color)' }}>
+          {([
+            { key: 'compactThumbnails' as const, label: t('perfOptThumbnails'), desc: t('perfOptThumbnailsDesc') },
+            { key: 'autoUnloadKuromoji' as const, label: t('perfOptKuromoji'), desc: t('perfOptKuromojiDesc') },
+            { key: 'disableAutoRomanization' as const, label: t('perfOptDisableRomanize'), desc: t('perfOptDisableRomanizeDesc') },
+            { key: 'pauseWhenHidden' as const, label: t('perfOptPauseHidden'), desc: t('perfOptPauseHiddenDesc') },
+            { key: 'reducedGpuEffects' as const, label: t('perfOptReducedGpu'), desc: t('perfOptReducedGpuDesc') },
+            { key: 'disableAnimations' as const, label: t('perfOptDisableAnimations'), desc: t('perfOptDisableAnimationsDesc') },
+            { key: 'disableVisualizer' as const, label: t('perfOptDisableVisualizer'), desc: t('perfOptDisableVisualizerDesc') },
+            { key: 'lazyLoadPodcasts' as const, label: t('perfOptLazyPodcasts'), desc: t('perfOptLazyPodcastsDesc') },
+            { key: 'disablePrefetch' as const, label: t('perfOptDisablePrefetch'), desc: t('perfOptDisablePrefetchDesc') },
+            { key: 'disableSocialSync' as const, label: t('perfOptDisableSocial'), desc: t('perfOptDisableSocialDesc') },
+            { key: 'autoTrimMemory' as const, label: t('perfOptAutoTrim'), desc: t('perfOptAutoTrimDesc') },
+            { key: 'chromiumMemoryFlags' as const, label: t('perfOptChromiumFlags'), desc: t('perfOptChromiumFlagsDesc') },
+            { key: 'disableHardwareAcceleration' as const, label: t('perfOptDisableHwAccel'), desc: t('perfOptDisableHwAccelDesc') },
+          ]).map((opt) => (
+            <label
+              key={opt.key}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', cursor: 'pointer', padding: '6px 4px', borderBottom: '1px solid rgba(255,255,255,0.04)' }}
+            >
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{opt.label}</div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>{opt.desc}</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(activePerf[opt.key])}
+                onChange={() => togglePerfOption(opt.key)}
+                style={{ width: '18px', height: '18px', accentColor: 'var(--accent-primary)', cursor: 'pointer', flexShrink: 0 }}
+              />
+            </label>
+          ))}
+        </div>
+      )}
+
+      {/* Optional Restart Hint Only When Chromium Startup Flags Changed */}
+      {needsStartupRestart && (
+        <div style={{
+          marginTop: '14px',
+          padding: '10px 14px',
+          borderRadius: '10px',
+          background: 'rgba(255, 255, 255, 0.03)',
+          border: '1px solid var(--border-color)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '10px',
+        }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+            {t('perfPendingBanner')}
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={handleOptionalRestart}
+            disabled={isRestarting}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '6px 12px' }}
+          >
+            <RefreshCw size={13} className={isRestarting ? 'spin' : ''} />
+            <span>{t('perfRestartNowBtn')}</span>
+          </button>
+        </div>
+      )}
+    </div>
   </div>
-);
+  );
+};

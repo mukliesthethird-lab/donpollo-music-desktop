@@ -10,6 +10,7 @@ type TranslationKeys = {
   loginFeat2: string;
   loginFeat3: string;
   loginBtn: string;
+  loginRequired: string;
 
   // Nav / Sidebar
   home: string;
@@ -67,6 +68,34 @@ type TranslationKeys = {
   artistPage: string;
   filterPopular: string;
   filterNewest: string;
+  artistAlbums: string;
+  artistSongsHeader: string;
+  artistSearchPlaceholder: string;
+  artistBackToAll: string;
+  artistAlbumTracksCount: string;
+  artistSearchingMore: string;
+  artistAlbumLabel: string;
+  saveAlbumAsPlaylist: string;
+  addAlbumToPlaylist: string;
+  savingAlbum: string;
+  albumSavedAsPlaylist: string;
+  albumAddedToPlaylist: string;
+  albumAllAlreadyInPlaylist: string;
+  artistFollow: string;
+  artistFollowing: string;
+  artistFollowedToast: string;
+  artistUnfollowedToast: string;
+  followedArtists: string;
+  discographyAll: string;
+  discographyAlbums: string;
+  discographySingles: string;
+  artistShuffle: string;
+  artistRadio: string;
+  artistRadioStarted: string;
+  downloadAlbum: string;
+  downloadingAlbum: string;
+  albumDownloadStarted: string;
+  artistLabelShort: string;
   loadingSongs: string;
   badgeAudio: string;
   badgeLyrics: string;
@@ -86,6 +115,7 @@ type TranslationKeys = {
   playNext: string;
   addToQueue: string;
   addToPlaylist: string;
+  repeatOneMore: string;
   deletePlaylist: string;
   confirmDeletePlaylist: string;
   cannotUndo: string;
@@ -228,6 +258,56 @@ type TranslationKeys = {
   confirmClearCache: string;
   audioCacheDesc: string;
   manualUpdateCheck: string;
+  perfSectionTitle: string;
+  perfSectionSubtitle: string;
+  perfLiveRamLabel: string;
+  perfTrimNowBtn: string;
+  perfTrimDoneToast: string;
+  perfTrimInMemoryToast: string;
+  perfTrimErrorToast: string;
+  perfModeActivatedToast: string;
+  perfBadgeDefault: string;
+  perfBadgeActive: string;
+  perfBadgeCustom: string;
+  perfPresetNormal: string;
+  perfPresetNormalDesc: string;
+  perfPresetBalanced: string;
+  perfPresetBalancedDesc: string;
+  perfPresetUltra: string;
+  perfPresetUltraDesc: string;
+  perfAdvancedToggle: string;
+  perfOptThumbnails: string;
+  perfOptThumbnailsDesc: string;
+  perfOptKuromoji: string;
+  perfOptKuromojiDesc: string;
+  perfOptPauseHidden: string;
+  perfOptPauseHiddenDesc: string;
+  perfOptReducedGpu: string;
+  perfOptReducedGpuDesc: string;
+  perfOptAutoTrim: string;
+  perfOptAutoTrimDesc: string;
+  perfOptChromiumFlags: string;
+  perfOptChromiumFlagsDesc: string;
+  perfOptDisableHwAccel: string;
+  perfOptDisableHwAccelDesc: string;
+  perfOptDisableRomanize: string;
+  perfOptDisableRomanizeDesc: string;
+  perfOptDisableAnimations: string;
+  perfOptDisableAnimationsDesc: string;
+  perfOptDisableVisualizer: string;
+  perfOptDisableVisualizerDesc: string;
+  perfOptLazyPodcasts: string;
+  perfOptLazyPodcastsDesc: string;
+  perfOptDisablePrefetch: string;
+  perfOptDisablePrefetchDesc: string;
+  perfOptDisableSocial: string;
+  perfOptDisableSocialDesc: string;
+  perfPendingBanner: string;
+  perfApplyRestartBtn: string;
+  perfDiscardBtn: string;
+  perfRestartModalTitle: string;
+  perfRestartModalDesc: string;
+  perfRestartNowBtn: string;
   manualUpdateDesc: string;
   checkingUpdate: string;
   alreadyLatest: string;
@@ -318,6 +398,11 @@ type TranslationKeys = {
   listenUnlimited: string;
   listenUnlimitedDesc: string;
   offlineDownloads: string;
+  offlineSearchPlaceholder: string;
+  offlineSortNewest: string;
+  offlineSortOldest: string;
+  offlineSortTitle: string;
+  offlineCorruptBadge: string;
   songDetail: string;
   addSongToPlaylistLabel: string;
   personalCollectionDesc: string;
@@ -346,6 +431,7 @@ type TranslationKeys = {
   toastUnliked: string;
   toastAddedToQueue: string;
   toastPlayNext: string;
+  toastRepeatOneMore: string;
   toastWelcome: string;
   toastDiscordError: string;
   toastSearchFail: string;
@@ -662,6 +748,7 @@ const translations: Record<Language, TranslationKeys> = {
     loginFeat2: 'Lirik tersinkron real-time',
     loginFeat3: 'Kelola playlist sesuka hati',
     loginBtn: 'Login dengan Discord',
+    loginRequired: 'Silakan login dengan Discord terlebih dahulu.',
     // Nav / Sidebar
     home: 'Beranda',
     updateAvailable: 'Pembaruan Tersedia',
@@ -733,6 +820,34 @@ const translations: Record<Language, TranslationKeys> = {
     artistPage: 'Halaman Artis',
     filterPopular: 'Terpopuler',
     filterNewest: 'Terbaru',
+    artistAlbums: 'Album & Single',
+    artistSongsHeader: 'Lagu Populer',
+    artistSearchPlaceholder: 'Cari lagu atau album dari {artist}...',
+    artistBackToAll: 'Kembali ke semua lagu',
+    artistAlbumTracksCount: '{count} lagu',
+    artistSearchingMore: 'Mencari lagu lainnya dari {artist}...',
+    artistAlbumLabel: 'Album',
+    saveAlbumAsPlaylist: 'Simpan jadi Playlist',
+    addAlbumToPlaylist: 'Tambah ke Playlist',
+    savingAlbum: 'Menyimpan...',
+    albumSavedAsPlaylist: 'Album "{album}" disimpan sebagai playlist ({count} lagu)!',
+    albumAddedToPlaylist: '{count} lagu dari "{album}" ditambahkan ke "{playlist}"!',
+    albumAllAlreadyInPlaylist: 'Semua lagu di album ini sudah ada di playlist tersebut.',
+    artistFollow: 'Ikuti',
+    artistFollowing: 'Mengikuti',
+    artistFollowedToast: 'Mengikuti {artist}!',
+    artistUnfollowedToast: 'Berhenti mengikuti {artist}.',
+    followedArtists: 'Artis yang Diikuti',
+    discographyAll: 'Semua',
+    discographyAlbums: 'Album',
+    discographySingles: 'Single',
+    artistShuffle: 'Acak',
+    artistRadio: 'Radio',
+    artistRadioStarted: 'Memulai Radio {artist}...',
+    downloadAlbum: 'Unduh Album',
+    downloadingAlbum: 'Mengunduh...',
+    albumDownloadStarted: 'Mengunduh {count} lagu dari "{album}"...',
+    artistLabelShort: 'Artis',
     loadingSongs: 'Memuat lagu...',
     badgeAudio: 'Audio',
     badgeLyrics: 'Lirik',
@@ -752,6 +867,7 @@ const translations: Record<Language, TranslationKeys> = {
     playNext: 'Putar Selanjutnya',
     addToQueue: 'Tambah ke Antrean',
     addToPlaylist: 'Tambah ke Playlist',
+    repeatOneMore: 'Ulangi 1 Kali Lagi',
     deletePlaylist: 'Hapus Playlist',
     confirmDeletePlaylist: 'Hapus Playlist?',
     cannotUndo: 'Tindakan ini tidak dapat dibatalkan.',
@@ -879,6 +995,56 @@ const translations: Record<Language, TranslationKeys> = {
     confirmClearCache: 'Apakah Anda yakin ingin menghapus semua cache lagu? Ini tidak bisa dikembalikan.',
     audioCacheDesc: 'Cache menyimpan lagu untuk memutar lebih cepat dan hemat kuota',
     manualUpdateCheck: 'Cek Pembaruan Manual',
+    perfSectionTitle: 'Performa & Mode Hemat RAM',
+    perfSectionSubtitle: 'Opsional — Default aplikasi tetap Normal (tanpa perubahan). Klik preset atau atur manual agar langsung aktif seketika.',
+    perfLiveRamLabel: 'RAM App',
+    perfTrimNowBtn: 'Bersihkan Cache Memori',
+    perfTrimDoneToast: 'Cache memori dibersihkan! RAM sekarang {0} MB',
+    perfTrimInMemoryToast: 'Cache in-memory dibersihkan!',
+    perfTrimErrorToast: 'Gagal membersihkan cache memori',
+    perfModeActivatedToast: 'Mode {0} aktif!',
+    perfBadgeDefault: 'Bawaan',
+    perfBadgeActive: 'Aktif',
+    perfBadgeCustom: 'Kustom',
+    perfPresetNormal: 'Normal',
+    perfPresetNormalDesc: 'Pengaturan bawaan penuh. Efek visual, blur, dan kualitas thumbnail maksimal tanpa batasan.',
+    perfPresetBalanced: 'Hemat RAM',
+    perfPresetBalancedDesc: 'Cocok untuk PC 8 GB atau sambil gaming. Hemat RAM besar tanpa mengurangi tampilan visual.',
+    perfPresetUltra: 'Ultra Lite',
+    perfPresetUltraDesc: 'Penghematan RAM maksimal untuk laptop ringan. Meringankan blur GPU & membatasi heap V8.',
+    perfAdvancedToggle: 'Pengaturan Lanjutan (Per-Fitur)',
+    perfOptThumbnails: 'Thumbnail Hemat RAM (300px)',
+    perfOptThumbnailsDesc: 'Menurunkan ukuran decode gambar daftar/kartu ke 300px (Hero & Fullscreen tetap HD penuh).',
+    perfOptKuromoji: 'Lepas Kamus Jepang saat Idle',
+    perfOptKuromojiDesc: 'Otomatis melepas kamus Kuromoji (~100 MB) setelah 5 menit tidak memutar lagu Jepang.',
+    perfOptPauseHidden: 'Jeda Animasi & Visualizer saat di Tray',
+    perfOptPauseHiddenDesc: 'Menghentikan animasi UI & canvas visualizer ketika jendela diminimize/masuk System Tray.',
+    perfOptReducedGpu: 'Ringankan Blur & Layer GPU',
+    perfOptReducedGpuDesc: 'Mengurangi radius blur latar Fullscreen/Aurora & layer kaca kartu Tema Vibrant.',
+    perfOptAutoTrim: 'Auto-Trim Cache Memori & WebAudio',
+    perfOptAutoTrimDesc: 'Membatasi cache pencarian/profil/avatar, memoize SVG cover, dan membersihkan audio node lama.',
+    perfOptChromiumFlags: 'Mode Hemat Memori Chromium & V8',
+    perfOptChromiumFlagsDesc: 'Membatasi cache disk/media Chromium, mematikan spellcheck, dan membatasi heap V8 (Ultra Lite).',
+    perfOptDisableHwAccel: 'Matikan Hardware Acceleration (Perlu Restart)',
+    perfOptDisableHwAccelDesc: 'Menghemat ~100–220 MB proses GPU pada laptop iGPU. Animasi berat dirender lewat CPU.',
+    perfOptDisableRomanize: 'Matikan Auto-Romanisasi Jepang/Korea',
+    perfOptDisableRomanizeDesc: 'Kamus Kuromoji (~100 MB) tidak pernah dimuat ke RAM sama sekali.',
+    perfOptDisableAnimations: 'Matikan Semua Animasi UI & Vinyl Spin',
+    perfOptDisableAnimationsDesc: 'Menonaktifkan animasi aurora, piringan berputar, bar EQ, dan transisi (~30–70 MB GPU/CPU).',
+    perfOptDisableVisualizer: 'Matikan Audio Visualizer',
+    perfOptDisableVisualizerDesc: 'Menyembunyikan canvas gelombang audio & menghentikan loop 60 FPS (~20–45 MB).',
+    perfOptLazyPodcasts: 'Muat Podcast On-Demand (Jangan Fetch saat Startup)',
+    perfOptLazyPodcastsDesc: '125 data & cover Podcast baru dimuat saat kamu membuka tab Podcast (~15–40 MB).',
+    perfOptDisablePrefetch: 'Matikan Pre-Fetch Lagu Berikutnya',
+    perfOptDisablePrefetchDesc: 'Tidak mengunduh diam-diam lagu selanjutnya di background (~15–35 MB).',
+    perfOptDisableSocial: 'Matikan Sinkronisasi Friend Activity & Discord RPC',
+    perfOptDisableSocialDesc: 'Menghentikan polling status teman & socket Discord RPC untuk mode solo super hemat (~10–25 MB).',
+    perfPendingBanner: 'Perubahan Mode RAM siap diterapkan. DonPollo Music perlu restart agar pengaturan aktif penuh.',
+    perfApplyRestartBtn: 'Terapkan & Restart App',
+    perfDiscardBtn: 'Batal',
+    perfRestartModalTitle: 'Restart DonPollo Music?',
+    perfRestartModalDesc: 'Pengaturan Mode RAM akan disimpan dan DonPollo Music akan restart otomatis sekarang agar penghematan memori aktif bersih sejak awal.',
+    perfRestartNowBtn: 'Restart Sekarang',
     manualUpdateDesc: 'Periksa apakah ada versi baru Don Pollo Music yang tersedia.',
     checkingUpdate: 'Mengecek pembaruan...',
     alreadyLatest: 'Anda menggunakan versi terbaru.',
@@ -969,6 +1135,11 @@ const translations: Record<Language, TranslationKeys> = {
     listenUnlimited: 'Dengarkan\nTanpa Batas',
     listenUnlimitedDesc: 'Musik Anda selalu bersama Anda, di mana saja kapan saja.',
     offlineDownloads: 'Unduhan Offline',
+    offlineSearchPlaceholder: 'Cari lagu atau artis di Offline Vault...',
+    offlineSortNewest: 'Terbaru diunduh',
+    offlineSortOldest: 'Terlama diunduh',
+    offlineSortTitle: 'Judul (A–Z)',
+    offlineCorruptBadge: 'Corrupt',
     songDetail: 'Detail Lagu',
     addSongToPlaylistLabel: 'Tambahkan lagu ke playlist ini',
     personalCollectionDesc: 'Semua lagu yang Anda putar dan sukai, tersimpan aman di sini.',
@@ -997,6 +1168,7 @@ const translations: Record<Language, TranslationKeys> = {
     toastUnliked: 'Dihapus dari Disukai',
     toastAddedToQueue: 'Ditambahkan ke antrean',
     toastPlayNext: 'Ditambahkan untuk diputar selanjutnya',
+    toastRepeatOneMore: 'Ditambahkan untuk diputar 1 kali lagi',
     toastWelcome: 'Selamat datang',
     toastDiscordError: 'Gagal mengambil data profil Discord.',
     toastSearchFail: 'Gagal terhubung ke server pencarian.',
@@ -1312,6 +1484,7 @@ const translations: Record<Language, TranslationKeys> = {
     loginFeat2: 'Real-time synchronized lyrics',
     loginFeat3: 'Manage your playlists freely',
     loginBtn: 'Login with Discord',
+    loginRequired: 'Please log in with Discord first.',
     // Nav / Sidebar
     home: 'Home',
     updateAvailable: 'Update Available',
@@ -1383,6 +1556,34 @@ const translations: Record<Language, TranslationKeys> = {
     artistPage: 'Artist Page',
     filterPopular: 'Popular',
     filterNewest: 'Newest',
+    artistAlbums: 'Albums & Singles',
+    artistSongsHeader: 'Popular Songs',
+    artistSearchPlaceholder: 'Search songs or albums by {artist}...',
+    artistBackToAll: 'Back to all songs',
+    artistAlbumTracksCount: '{count} tracks',
+    artistSearchingMore: 'Searching more songs by {artist}...',
+    artistAlbumLabel: 'Album',
+    saveAlbumAsPlaylist: 'Save as Playlist',
+    addAlbumToPlaylist: 'Add to Playlist',
+    savingAlbum: 'Saving...',
+    albumSavedAsPlaylist: 'Album "{album}" saved as playlist ({count} tracks)!',
+    albumAddedToPlaylist: '{count} tracks from "{album}" added to "{playlist}"!',
+    albumAllAlreadyInPlaylist: 'All tracks from this album are already in that playlist.',
+    artistFollow: 'Follow',
+    artistFollowing: 'Following',
+    artistFollowedToast: 'Following {artist}!',
+    artistUnfollowedToast: 'Unfollowed {artist}.',
+    followedArtists: 'Followed Artists',
+    discographyAll: 'All',
+    discographyAlbums: 'Albums',
+    discographySingles: 'Singles',
+    artistShuffle: 'Shuffle',
+    artistRadio: 'Radio',
+    artistRadioStarted: 'Starting {artist} Radio...',
+    downloadAlbum: 'Download Album',
+    downloadingAlbum: 'Downloading...',
+    albumDownloadStarted: 'Downloading {count} tracks from "{album}"...',
+    artistLabelShort: 'Artist',
     loadingSongs: 'Loading songs...',
     badgeAudio: 'Audio',
     badgeLyrics: 'Lyrics',
@@ -1402,6 +1603,7 @@ const translations: Record<Language, TranslationKeys> = {
     playNext: 'Play Next',
     addToQueue: 'Add to Queue',
     addToPlaylist: 'Add to Playlist',
+    repeatOneMore: 'Repeat 1 More',
     deletePlaylist: 'Delete Playlist',
     confirmDeletePlaylist: 'Delete Playlist?',
     cannotUndo: 'This action cannot be undone.',
@@ -1529,6 +1731,56 @@ const translations: Record<Language, TranslationKeys> = {
     confirmClearCache: 'Are you sure you want to clear the audio cache? This cannot be undone.',
     audioCacheDesc: 'Cache saves songs for faster playback and data saving',
     manualUpdateCheck: 'Manual Update Check',
+    perfSectionTitle: 'Performance & RAM Saver Mode',
+    perfSectionSubtitle: 'Optional — Default stays Normal (unchanged). Pick a preset or customize options to apply immediately.',
+    perfLiveRamLabel: 'App RAM',
+    perfTrimNowBtn: 'Trim Memory Cache Now',
+    perfTrimDoneToast: 'Memory cache cleared! Current RAM: {0} MB',
+    perfTrimInMemoryToast: 'In-memory cache cleared!',
+    perfTrimErrorToast: 'Failed to clear memory cache',
+    perfModeActivatedToast: '{0} mode active!',
+    perfBadgeDefault: 'Default',
+    perfBadgeActive: 'Active',
+    perfBadgeCustom: 'Custom',
+    perfPresetNormal: 'Normal',
+    perfPresetNormalDesc: 'Default full experience. Full blur effects, animations, and cover quality without limits.',
+    perfPresetBalanced: 'RAM Saver',
+    perfPresetBalancedDesc: 'Great for 8 GB PCs or gaming. Cuts RAM usage significantly without changing visual quality.',
+    perfPresetUltra: 'Ultra Lite',
+    perfPresetUltraDesc: 'Maximum RAM savings for low-end laptops. Lightens GPU blur layers & caps V8 heap.',
+    perfAdvancedToggle: 'Advanced Settings (Per-Feature)',
+    perfOptThumbnails: 'Compact Thumbnails (300px)',
+    perfOptThumbnailsDesc: 'Downscales list/card cover decoding to 300px (Hero & Fullscreen stay full HD).',
+    perfOptKuromoji: 'Auto-Unload Japanese Dictionary',
+    perfOptKuromojiDesc: 'Releases Kuromoji dictionary (~100 MB) after 5 minutes without Japanese songs.',
+    perfOptPauseHidden: 'Pause Animations & Visualizer in Tray',
+    perfOptPauseHiddenDesc: 'Pauses UI animations & canvas visualizer when minimized or hidden in System Tray.',
+    perfOptReducedGpu: 'Lighter GPU Blur & Layers',
+    perfOptReducedGpuDesc: 'Reduces Fullscreen/Aurora blur radius & Vibrant card glass compositor layers.',
+    perfOptAutoTrim: 'Auto-Trim Memory & WebAudio Caches',
+    perfOptAutoTrimDesc: 'Caps search/profile/avatar caches, memoizes SVG mix covers, and disconnects old audio nodes.',
+    perfOptChromiumFlags: 'Chromium & V8 Memory Mode',
+    perfOptChromiumFlagsDesc: 'Caps Chromium disk/media cache, disables spellcheck, and limits V8 heap (Ultra Lite).',
+    perfOptDisableHwAccel: 'Disable Hardware Acceleration (Requires Restart)',
+    perfOptDisableHwAccelDesc: 'Saves ~100–220 MB GPU process RAM on integrated graphics laptops. Heavy animations use CPU.',
+    perfOptDisableRomanize: 'Disable Japanese/Korean Auto-Romanization',
+    perfOptDisableRomanizeDesc: 'Prevents the Kuromoji dictionary (~100 MB) from ever loading into RAM.',
+    perfOptDisableAnimations: 'Disable All UI Animations & Vinyl Spin',
+    perfOptDisableAnimationsDesc: 'Turns off aurora drift, spinning album cover, EQ bars, and transitions (~30–70 MB GPU/CPU).',
+    perfOptDisableVisualizer: 'Disable Audio Visualizer',
+    perfOptDisableVisualizerDesc: 'Hides the audio waveform canvas & stops the 60 FPS loop (~20–45 MB).',
+    perfOptLazyPodcasts: 'Load Podcasts On-Demand (Skip Startup Fetch)',
+    perfOptLazyPodcastsDesc: '125 Podcast entries & covers load only when you open the Podcast tab (~15–40 MB).',
+    perfOptDisablePrefetch: 'Disable Next-Track Pre-Fetch',
+    perfOptDisablePrefetchDesc: 'Stops silently pre-downloading the next song in the background (~15–35 MB).',
+    perfOptDisableSocial: 'Disable Friend Activity & Discord RPC Sync',
+    perfOptDisableSocialDesc: 'Stops friend presence polling & Discord RPC socket for ultra-light solo listening (~10–25 MB).',
+    perfPendingBanner: 'RAM Mode changes ready. DonPollo Music needs to restart to apply them cleanly.',
+    perfApplyRestartBtn: 'Apply & Restart App',
+    perfDiscardBtn: 'Cancel',
+    perfRestartModalTitle: 'Restart DonPollo Music?',
+    perfRestartModalDesc: 'Your RAM Mode settings will be saved and DonPollo Music will restart automatically now so all memory optimizations start cleanly.',
+    perfRestartNowBtn: 'Restart Now',
     manualUpdateDesc: 'Check if a new version of Don Pollo Music is available.',
     checkingUpdate: 'Checking for updates...',
     alreadyLatest: 'You are using the latest version.',
@@ -1619,6 +1871,11 @@ const translations: Record<Language, TranslationKeys> = {
     listenUnlimited: 'Listen\nUnlimited',
     listenUnlimitedDesc: 'Your music is always with you, anywhere anytime.',
     offlineDownloads: 'Offline Downloads',
+    offlineSearchPlaceholder: 'Search songs or artists in Offline Vault...',
+    offlineSortNewest: 'Newest downloaded',
+    offlineSortOldest: 'Oldest downloaded',
+    offlineSortTitle: 'Title (A–Z)',
+    offlineCorruptBadge: 'Corrupt',
     songDetail: 'Song Detail',
     addSongToPlaylistLabel: 'Add songs to this playlist',
     personalCollectionDesc: 'All songs you have played and liked, safely stored here.',
@@ -1647,6 +1904,7 @@ const translations: Record<Language, TranslationKeys> = {
     toastUnliked: 'Removed from Liked Songs',
     toastAddedToQueue: 'Added to queue',
     toastPlayNext: 'Added to play next',
+    toastRepeatOneMore: 'Queued to repeat 1 more time',
     toastWelcome: 'Welcome',
     toastDiscordError: 'Failed to fetch Discord profile.',
     toastSearchFail: 'Failed to connect to search server.',
@@ -1962,6 +2220,7 @@ const translations: Record<Language, TranslationKeys> = {
     loginFeat2: 'リアルタイム同期歌詞',
     loginFeat3: 'プレイリストを自由に管理',
     loginBtn: 'Discordでログイン',
+    loginRequired: '先にDiscordでログインしてください。',
     // Nav / Sidebar
     home: 'ホーム',
     updateAvailable: 'アップデートが利用可能',
@@ -2033,6 +2292,34 @@ const translations: Record<Language, TranslationKeys> = {
     artistPage: 'アーティストページ',
     filterPopular: '人気',
     filterNewest: '最新',
+    artistAlbums: 'アルバム＆シングル',
+    artistSongsHeader: '人気の曲',
+    artistSearchPlaceholder: '{artist}の曲やアルバムを検索...',
+    artistBackToAll: 'すべての曲に戻る',
+    artistAlbumTracksCount: '{count}曲',
+    artistSearchingMore: '{artist}の他の曲を検索中...',
+    artistAlbumLabel: 'アルバム',
+    saveAlbumAsPlaylist: 'プレイリストに保存',
+    addAlbumToPlaylist: 'プレイリストに追加',
+    savingAlbum: '保存中...',
+    albumSavedAsPlaylist: 'アルバム「{album}」をプレイリストに保存しました（{count}曲）',
+    albumAddedToPlaylist: '「{album}」の{count}曲を「{playlist}」に追加しました',
+    albumAllAlreadyInPlaylist: 'このアルバムの曲はすでにすべてプレイリストにあります。',
+    artistFollow: 'フォロー',
+    artistFollowing: 'フォロー中',
+    artistFollowedToast: '{artist}をフォローしました！',
+    artistUnfollowedToast: '{artist}のフォローを解除しました。',
+    followedArtists: 'フォロー中のアーティスト',
+    discographyAll: 'すべて',
+    discographyAlbums: 'アルバム',
+    discographySingles: 'シングル',
+    artistShuffle: 'シャッフル',
+    artistRadio: 'ラジオ',
+    artistRadioStarted: '{artist}ラジオを開始中...',
+    downloadAlbum: 'アルバムを保存',
+    downloadingAlbum: '保存中...',
+    albumDownloadStarted: '「{album}」の{count}曲をダウンロード中...',
+    artistLabelShort: 'アーティスト',
     loadingSongs: '曲を読み込み中...',
     badgeAudio: '音源',
     badgeLyrics: '歌詞',
@@ -2052,6 +2339,7 @@ const translations: Record<Language, TranslationKeys> = {
     playNext: '次に再生',
     addToQueue: 'キューに追加',
     addToPlaylist: 'プレイリストに追加',
+    repeatOneMore: 'もう1回リピート',
     deletePlaylist: 'プレイリストを削除',
     confirmDeletePlaylist: 'プレイリストを削除しますか？',
     cannotUndo: 'この操作は元に戻せません。',
@@ -2179,6 +2467,56 @@ const translations: Record<Language, TranslationKeys> = {
     confirmClearCache: '本当にオーディオキャッシュをクリアしますか？この操作は元に戻せません。',
     audioCacheDesc: 'キャッシュは曲を保存して、より高速に再生し、データを節約します',
     manualUpdateCheck: '手動アップデート確認',
+    perfSectionTitle: 'パフォーマンス＆RAM節約モード',
+    perfSectionSubtitle: 'オプション機能 — デフォルトは通常モードです。プリセットや各オプションを選ぶと即座に反映されます。',
+    perfLiveRamLabel: 'アプリRAM',
+    perfTrimNowBtn: 'メモリキャッシュを今すぐ解放',
+    perfTrimDoneToast: 'キャッシュを解放しました！現在のRAM: {0} MB',
+    perfTrimInMemoryToast: 'メモリ内キャッシュを解放しました！',
+    perfTrimErrorToast: 'メモリキャッシュの解放に失敗しました',
+    perfModeActivatedToast: '{0}モードを有効にしました！',
+    perfBadgeDefault: 'デフォルト',
+    perfBadgeActive: '有効',
+    perfBadgeCustom: 'カスタム',
+    perfPresetNormal: '通常 (Normal)',
+    perfPresetNormalDesc: 'デフォルト設定。すべてのブラー効果・アニメーション・高解像度カバーを制限なく表示。',
+    perfPresetBalanced: 'RAM節約',
+    perfPresetBalancedDesc: '8GB PCやゲーム中におすすめ。見た目を保ちつつRAM使用量を大幅に削減します。',
+    perfPresetUltra: 'ウルトラライト',
+    perfPresetUltraDesc: '低スペックPC向けの最大省メモリモード。GPUブラー軽量化＆V8ヒープ制限を有効化。',
+    perfAdvancedToggle: '詳細設定（機能ごと）',
+    perfOptThumbnails: '軽量サムネイル (300px)',
+    perfOptThumbnailsDesc: 'リスト・カードのカバー画像を300pxに最適化（ヒーローとフルスクリーンはHD維持）。',
+    perfOptKuromoji: '日本語辞書をアイドル時に自動解放',
+    perfOptKuromojiDesc: '日本語の曲を5分間再生しない場合、Kuromoji辞書（約100MB）を自動解放します。',
+    perfOptPauseHidden: 'トレイ格納時にアニメーションを一時停止',
+    perfOptPauseHiddenDesc: '最小化またはシステムトレイ格納時にUIアニメーションとビジュアライザーを停止。',
+    perfOptReducedGpu: 'GPUブラーとレイヤーを軽量化',
+    perfOptReducedGpuDesc: 'フルスクリーン・オーロラのブラー半径とVibrantカードのガラス負荷を軽減。',
+    perfOptAutoTrim: 'メモリキャッシュ＆WebAudio自動整理',
+    perfOptAutoTrimDesc: '検索・プロフィール・アバターキャッシュの上限設定、SVGメモ化、古いAudioノード解放。',
+    perfOptChromiumFlags: 'Chromium＆V8省メモリモード',
+    perfOptChromiumFlagsDesc: 'Chromiumディスク/メディアキャッシュ上限、スペルチェック無効化、V8ヒープ制限。',
+    perfOptDisableHwAccel: 'ハードウェアアクセラレーション無効化（要再起動）',
+    perfOptDisableHwAccelDesc: '統合GPU搭載PCでGPUプロセスのRAMを約100〜220MB節約。重いアニメーションはCPU描画。',
+    perfOptDisableRomanize: '日本語・韓国語の自動ローマ字変換を無効化',
+    perfOptDisableRomanizeDesc: 'Kuromoji辞書（約100MB）を一切RAMに読み込まないようにします。',
+    perfOptDisableAnimations: 'すべてのUIアニメーション＆レコード回転を停止',
+    perfOptDisableAnimationsDesc: 'オーロラ・ジャケット回転・EQバー・トランジションを停止（約30〜70MB節約）。',
+    perfOptDisableVisualizer: 'オーディオビジュアライザーを無効化',
+    perfOptDisableVisualizerDesc: '波形キャンバスを非表示にし60FPS描画ループを停止（約20〜45MB節約）。',
+    perfOptLazyPodcasts: 'ポッドキャストをオンデマンド読み込み',
+    perfOptLazyPodcastsDesc: '起動時に125件のポッドキャストを読み込まず、タブを開いた時のみ取得（約15〜40MB節約）。',
+    perfOptDisablePrefetch: '次の曲のプリフェッチを無効化',
+    perfOptDisablePrefetchDesc: 'バックグラウンドでの次の曲の事前ダウンロードを停止（約15〜35MB節約）。',
+    perfOptDisableSocial: 'フレンドアクティビティ＆Discord RPC同期を停止',
+    perfOptDisableSocialDesc: 'フレンド状態のポーリングとDiscord RPC接続を停止し超軽量ソロ再生（約10〜25MB節約）。',
+    perfPendingBanner: 'RAMモードの変更が準備できました。完全に適用するには再起動が必要です。',
+    perfApplyRestartBtn: '適用して再起動',
+    perfDiscardBtn: 'キャンセル',
+    perfRestartModalTitle: 'DonPollo Musicを再起動しますか？',
+    perfRestartModalDesc: 'RAMモード設定を保存し、最適化をクリーンに適用するためアプリを自動的に再起動します。',
+    perfRestartNowBtn: '今すぐ再起動',
     manualUpdateDesc: '新しいバージョンのDon Pollo Musicが利用可能か確認します。',
     checkingUpdate: 'アップデートを確認中...',
     alreadyLatest: '最新バージョンを使用しています。',
@@ -2269,6 +2607,11 @@ const translations: Record<Language, TranslationKeys> = {
     listenUnlimited: '無制限で\n聴こう',
     listenUnlimitedDesc: '音楽はいつでもどこでもあなたと一緒です。',
     offlineDownloads: 'オフラインダウンロード',
+    offlineSearchPlaceholder: 'オフライン曲やアーティストを検索...',
+    offlineSortNewest: 'ダウンロードが新しい順',
+    offlineSortOldest: 'ダウンロードが古い順',
+    offlineSortTitle: 'タイトル (A–Z)',
+    offlineCorruptBadge: '破損',
     songDetail: '曲の詳細',
     addSongToPlaylistLabel: 'このプレイリストに曲を追加',
     personalCollectionDesc: '再生してお気に入りにした曲がすべて、安全に保存されています。',
@@ -2297,6 +2640,7 @@ const translations: Record<Language, TranslationKeys> = {
     toastUnliked: 'お気に入りから削除しました',
     toastAddedToQueue: 'キューに追加しました',
     toastPlayNext: '次に再生に追加しました',
+    toastRepeatOneMore: 'もう1回再生するように追加しました',
     toastWelcome: 'ようこそ',
     toastDiscordError: 'Discordプロフィールの取得に失敗しました。',
     toastSearchFail: '検索サーバーに接続できませんでした。',
@@ -2612,6 +2956,7 @@ const translations: Record<Language, TranslationKeys> = {
     loginFeat2: '실시간 가사 동기화',
     loginFeat3: '자유롭게 플레이리스트 관리',
     loginBtn: 'Discord로 로그인',
+    loginRequired: '먼저 Discord로 로그인해 주세요.',
 
     // Nav / Sidebar
     home: '홈',
@@ -2684,6 +3029,34 @@ const translations: Record<Language, TranslationKeys> = {
     artistPage: '아티스트 페이지',
     filterPopular: '인기순',
     filterNewest: '최신순',
+    artistAlbums: '앨범 및 싱글',
+    artistSongsHeader: '인기 곡',
+    artistSearchPlaceholder: '{artist}의 곡 또는 앨범 검색...',
+    artistBackToAll: '모든 곡으로 돌아가기',
+    artistAlbumTracksCount: '{count}곡',
+    artistSearchingMore: '{artist}의 다른 곡 검색 중...',
+    artistAlbumLabel: '앨범',
+    saveAlbumAsPlaylist: '플레이리스트로 저장',
+    addAlbumToPlaylist: '플레이리스트에 추가',
+    savingAlbum: '저장 중...',
+    albumSavedAsPlaylist: '앨범 "{album}"이(가) 플레이리스트로 저장되었습니다 ({count}곡)!',
+    albumAddedToPlaylist: '"{album}"의 {count}곡을 "{playlist}"에 추가했습니다!',
+    albumAllAlreadyInPlaylist: '이 앨범의 모든 곡이 이미 해당 플레이리스트에 있습니다.',
+    artistFollow: '팔로우',
+    artistFollowing: '팔로잉',
+    artistFollowedToast: '{artist}님을 팔로우했습니다!',
+    artistUnfollowedToast: '{artist}님 팔로우를 취소했습니다.',
+    followedArtists: '팔로우한 아티스트',
+    discographyAll: '전체',
+    discographyAlbums: '앨범',
+    discographySingles: '싱글',
+    artistShuffle: '셔플',
+    artistRadio: '라디오',
+    artistRadioStarted: '{artist} 라디오 시작 중...',
+    downloadAlbum: '앨범 다운로드',
+    downloadingAlbum: '다운로드 중...',
+    albumDownloadStarted: '"{album}"의 {count}곡을 다운로드 중...',
+    artistLabelShort: '아티스트',
     loadingSongs: '곡 불러오는 중...',
     badgeAudio: '오디오',
     badgeLyrics: '가사',
@@ -2703,6 +3076,7 @@ const translations: Record<Language, TranslationKeys> = {
     playNext: '다음에 재생',
     addToQueue: '대기열에 추가',
     addToPlaylist: '플레이리스트에 추가',
+    repeatOneMore: '1번 더 반복',
     deletePlaylist: '플레이리스트 삭제',
     confirmDeletePlaylist: '플레이리스트를 삭제할까요?',
     cannotUndo: '이 작업은 되돌릴 수 없습니다.',
@@ -2830,6 +3204,56 @@ const translations: Record<Language, TranslationKeys> = {
     confirmClearCache: '오디오 캐시를 지우시겠습니까? 이 작업은 되돌릴 수 없습니다.',
     audioCacheDesc: '캐시는 더 빠른 재생과 데이터 절약을 위해 곡을 저장합니다',
     manualUpdateCheck: '수동 업데이트 확인',
+    perfSectionTitle: '성능 및 RAM 절약 모드',
+    perfSectionSubtitle: '선택 기능 — 기본값은 일반(Normal) 모드입니다. 프리셋이나 세부 옵션을 선택하면 즉시 적용됩니다.',
+    perfLiveRamLabel: '앱 RAM',
+    perfTrimNowBtn: '메모리 캐시 지금 정리',
+    perfTrimDoneToast: '메모리 캐시를 정리했습니다! 현재 RAM: {0} MB',
+    perfTrimInMemoryToast: '메모리 내 캐시를 정리했습니다!',
+    perfTrimErrorToast: '메모리 캐시 정리에 실패했습니다',
+    perfModeActivatedToast: '{0} 모드가 활성화되었습니다!',
+    perfBadgeDefault: '기본값',
+    perfBadgeActive: '활성화됨',
+    perfBadgeCustom: '사용자 지정',
+    perfPresetNormal: '일반 (Normal)',
+    perfPresetNormalDesc: '기본 전체 환경. 모든 블러 효과, 애니메이션 및 고화질 커버를 제한 없이 사용합니다.',
+    perfPresetBalanced: 'RAM 절약',
+    perfPresetBalancedDesc: '8GB PC나 게임 중 사용에 적합합니다. 시각적 품질을 유지하면서 RAM을 크게 절약합니다.',
+    perfPresetUltra: '울트라 라이트',
+    perfPresetUltraDesc: '저사양 노트북용 최대 RAM 절약 모드. GPU 블러 경량화 및 V8 힙 제한을 적용합니다.',
+    perfAdvancedToggle: '고급 설정 (기능별)',
+    perfOptThumbnails: '경량 썸네일 (300px)',
+    perfOptThumbnailsDesc: '목록/카드 커버 이미지를 300px로 최적화합니다 (히어로/전체화면은 HD 유지).',
+    perfOptKuromoji: '일본어 사전 유휴 시 자동 해제',
+    perfOptKuromojiDesc: '일본어 곡을 5분간 재생하지 않으면 Kuromoji 사전(약 100MB)을 자동으로 해제합니다.',
+    perfOptPauseHidden: '트레이 최소화 시 애니메이션 일시정지',
+    perfOptPauseHiddenDesc: '창이 최소화되거나 시스템 트레이에 숨겨지면 UI 애니메이션과 비주얼라이저를 중지합니다.',
+    perfOptReducedGpu: 'GPU 블러 및 레이어 경량화',
+    perfOptReducedGpuDesc: '전체화면/오로라 블러 반경과 Vibrant 카드의 글래스 레이어 부하를 줄입니다.',
+    perfOptAutoTrim: '메모리 캐시 및 WebAudio 자동 정리',
+    perfOptAutoTrimDesc: '검색/프로필/아바타 캐시 제한, SVG 메모이제이션 및 이전 오디오 노드 정리를 수행합니다.',
+    perfOptChromiumFlags: 'Chromium 및 V8 절전 메모리 모드',
+    perfOptChromiumFlagsDesc: 'Chromium 디스크/미디어 캐시 제한, 맞춤법 검사 비활성화 및 V8 힙 제한을 적용합니다.',
+    perfOptDisableHwAccel: '하드웨어 가속 비활성화 (재시작 필요)',
+    perfOptDisableHwAccelDesc: '내장 GPU 노트북에서 GPU 프로세스 RAM을 약 100~220MB 절약합니다. 무거운 애니메이션은 CPU로 렌더링됩니다.',
+    perfOptDisableRomanize: '일본어/한국어 자동 로마자 변환 끄기',
+    perfOptDisableRomanizeDesc: 'Kuromoji 사전(약 100MB)을 RAM에 전혀 로드하지 않습니다.',
+    perfOptDisableAnimations: '모든 UI 애니메이션 및 바이닐 회전 끄기',
+    perfOptDisableAnimationsDesc: '오로라, 회전 커버, EQ 바 및 전환 애니메이션을 끕니다 (약 30~70MB 절약).',
+    perfOptDisableVisualizer: '오디오 비주얼라이저 끄기',
+    perfOptDisableVisualizerDesc: '오디오 파형 캔버스를 숨기고 60FPS 루프를 중지합니다 (약 20~45MB 절약).',
+    perfOptLazyPodcasts: '팟캐스트 온디맨드 로드 (시작 시 로드 안 함)',
+    perfOptLazyPodcastsDesc: '시작 시 125개 팟캐스트를 로드하지 않고 팟캐스트 탭을 열 때만 불러옵니다 (약 15~40MB 절약).',
+    perfOptDisablePrefetch: '다음 곡 프리페치 끄기',
+    perfOptDisablePrefetchDesc: '백그라운드에서 다음 곡을 미리 다운로드하지 않습니다 (약 15~35MB 절약).',
+    perfOptDisableSocial: '친구 활동 및 Discord RPC 동기화 끄기',
+    perfOptDisableSocialDesc: '친구 상태 폴링 및 Discord RPC 소켓을 중지해 초경량 단독 재생을 지원합니다 (약 10~25MB 절약).',
+    perfPendingBanner: 'RAM 모드 변경 사항이 준비되었습니다. 완전히 적용하려면 앱 재시작이 필요합니다.',
+    perfApplyRestartBtn: '적용 및 앱 재시작',
+    perfDiscardBtn: '취소',
+    perfRestartModalTitle: 'DonPollo Music을 재시작할까요?',
+    perfRestartModalDesc: 'RAM 모드 설정을 저장하고 메모리 최적화를 깔끔하게 적용하기 위해 앱을 자동으로 재시작합니다.',
+    perfRestartNowBtn: '지금 재시작',
     manualUpdateDesc: '새로운 버전의 Don Pollo Music이 있는지 확인합니다.',
     checkingUpdate: '업데이트 확인 중...',
     alreadyLatest: '최신 버전을 사용하고 있습니다.',
@@ -2920,6 +3344,11 @@ const translations: Record<Language, TranslationKeys> = {
     listenUnlimited: '무제한\n청취',
     listenUnlimitedDesc: '음악은 언제 어디서나 당신과 함께합니다.',
     offlineDownloads: '오프라인 다운로드',
+    offlineSearchPlaceholder: '오프라인 곡 또는 아티스트 검색...',
+    offlineSortNewest: '최신 다운로드순',
+    offlineSortOldest: '오래된 다운로드순',
+    offlineSortTitle: '제목순 (A–Z)',
+    offlineCorruptBadge: '손상됨',
     songDetail: '곡 상세',
     addSongToPlaylistLabel: '이 플레이리스트에 곡 추가',
     personalCollectionDesc: '재생하고 좋아요한 모든 곡이 안전하게 저장되어 있습니다.',
@@ -2948,6 +3377,7 @@ const translations: Record<Language, TranslationKeys> = {
     toastUnliked: '좋아요한 곡에서 제거됨',
     toastAddedToQueue: '대기열에 추가됨',
     toastPlayNext: '다음 재생에 추가됨',
+    toastRepeatOneMore: '1번 더 반복 재생하도록 추가됨',
     toastWelcome: '환영합니다',
     toastDiscordError: 'Discord 프로필을 가져오지 못했습니다.',
     toastSearchFail: '검색 서버에 연결하지 못했습니다.',

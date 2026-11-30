@@ -70,6 +70,11 @@ interface QaReviewPageProps {
   apiBaseUrl: string;
   adminId?: string;
   theme?: string;
+  mainCurrentSong?: any;
+  mainIsPlaying?: boolean;
+  onPlayList?: (list: any[], startIndex: number) => void;
+  onPlaySong?: (song: any) => void;
+  handleContextMenu?: (e: React.MouseEvent, song: any) => void;
   pauseMainPlayer: () => void;
   onQaCountChange: (count: number) => void;
   showToast: (msg: string, type?: 'playlist' | 'music' | 'error' | 'success' | 'user') => void;
@@ -108,11 +113,36 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
   apiBaseUrl,
   adminId,
   theme = 'default',
+  mainCurrentSong,
+  mainIsPlaying = false,
+  onPlayList,
+  onPlaySong,
+  handleContextMenu,
   pauseMainPlayer,
   onQaCountChange,
   showToast,
   t,
 }) => {
+  const playFromAdmin = (list: any[], index: number) => {
+    if (!Array.isArray(list) || list.length === 0) return;
+    if (audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+      setIsPlaying(false);
+    }
+    if (onPlayList) {
+      onPlayList(list, index);
+    } else if (onPlaySong && list[index]) {
+      onPlaySong(list[index]);
+    }
+  };
+
+  const isTrackActive = (song: any) =>
+    Boolean(
+      mainCurrentSong &&
+        song &&
+        ((song.id && mainCurrentSong.id === song.id) ||
+          (song.title && mainCurrentSong.title === song.title && mainCurrentSong.artist === song.artist))
+    );
   const [adminTab, setAdminTab] = useState<'qa' | 'users' | 'badges'>('qa');
 
   // QA Queue State
@@ -1165,17 +1195,86 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
                   <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '8px', paddingRight: '4px' }}>
                     {userSubTab === 'history' && (
                       Array.isArray(userDetail.stats?.playHistory) && userDetail.stats.playHistory.length > 0 ? (
-                        userDetail.stats.playHistory.slice(0, 60).map((song: any, i: number) => (
-                          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 10px', borderRadius: '9px', background: 'var(--bg-sidebar)', border: '1px solid var(--border-color)' }}>
-                            <span style={{ fontSize: '11px', color: 'var(--text-muted)', minWidth: '22px' }}>#{i + 1}</span>
-                            {song.thumbnail && <img src={song.thumbnail} alt="" style={{ width: '36px', height: '36px', borderRadius: '6px', objectFit: 'cover' }} />}
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title || 'Unknown'}</div>
-                              <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist || '-'}</div>
-                            </div>
-                            {song.duration ? <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{formatTime(song.duration)}</span> : null}
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
+                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                              Menampilkan semua {userDetail.stats.playHistory.length} riwayat lagu
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => playFromAdmin(userDetail.stats.playHistory, 0)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                background: 'var(--accent-primary)',
+                                color: accentBtnText,
+                                border: 'none',
+                                borderRadius: '999px',
+                                padding: '5px 12px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Play size={12} fill="currentColor" /> Putar Semua
+                            </button>
                           </div>
-                        ))
+                          {userDetail.stats.playHistory.map((song: any, i: number) => {
+                            const active = isTrackActive(song);
+                            return (
+                              <div
+                                key={`${song.id || song.title}-${i}`}
+                                onClick={() => playFromAdmin(userDetail.stats.playHistory, i)}
+                                onContextMenu={(e) => handleContextMenu?.(e, song)}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '10px',
+                                  padding: '8px 10px',
+                                  borderRadius: '9px',
+                                  background: active ? 'rgba(var(--accent-primary-rgb, 88, 101, 242), 0.14)' : 'var(--bg-sidebar)',
+                                  border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--border-color)'}`,
+                                  cursor: 'pointer',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease',
+                                }}
+                              >
+                                <span style={{ fontSize: '11px', color: active ? 'var(--accent-primary)' : 'var(--text-muted)', minWidth: '26px', fontWeight: 700 }}>
+                                  {active && mainIsPlaying ? '▶' : `#${i + 1}`}
+                                </span>
+                                {song.thumbnail && <img src={song.thumbnail} alt="" style={{ width: '36px', height: '36px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }} />}
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div style={{ fontSize: '13px', fontWeight: 700, color: active ? 'var(--accent-primary)' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title || 'Unknown'}</div>
+                                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist || '-'}</div>
+                                </div>
+                                {song.duration ? <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{formatTime(song.duration)}</span> : null}
+                                <button
+                                  type="button"
+                                  title="Putar lagu"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    playFromAdmin(userDetail.stats.playHistory, i);
+                                  }}
+                                  style={{
+                                    width: '28px',
+                                    height: '28px',
+                                    borderRadius: '50%',
+                                    border: 'none',
+                                    background: active ? 'var(--accent-primary)' : 'rgba(var(--accent-primary-rgb, 88, 101, 242), 0.16)',
+                                    color: active ? accentBtnText : 'var(--accent-primary)',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <Play size={12} fill="currentColor" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </>
                       ) : (
                         <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>Belum ada riwayat putar.</div>
                       )
@@ -1210,17 +1309,70 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
                                     <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>{pl.songs?.length || 0} lagu</div>
                                   </div>
                                 </div>
-                                {isExpanded ? <ChevronUp size={16} color="var(--text-muted)" /> : <ChevronDown size={16} color="var(--text-muted)" />}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                                  {pl.songs?.length > 0 && (
+                                    <button
+                                      type="button"
+                                      title="Putar semua lagu di playlist ini"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        playFromAdmin(pl.songs, 0);
+                                      }}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px',
+                                        background: 'var(--accent-primary)',
+                                        color: accentBtnText,
+                                        border: 'none',
+                                        borderRadius: '999px',
+                                        padding: '5px 11px',
+                                        fontSize: '11px',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      <Play size={11} fill="currentColor" /> Putar
+                                    </button>
+                                  )}
+                                  {isExpanded ? <ChevronUp size={16} color="var(--text-muted)" /> : <ChevronDown size={16} color="var(--text-muted)" />}
+                                </div>
                               </div>
 
                               {isExpanded && (
-                                <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                  {pl.songs?.length > 0 ? pl.songs.map((s: any, idx: number) => (
-                                    <div key={idx} style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{idx + 1}. {s.title} — {s.artist}</span>
-                                      <span style={{ color: 'var(--text-muted)', flexShrink: 0 }}>{s.duration ? formatTime(s.duration) : ''}</span>
-                                    </div>
-                                  )) : (
+                                <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                                  {pl.songs?.length > 0 ? pl.songs.map((s: any, idx: number) => {
+                                    const active = isTrackActive(s);
+                                    return (
+                                      <div
+                                        key={`${s.id || s.title}-${idx}`}
+                                        onClick={() => playFromAdmin(pl.songs, idx)}
+                                        onContextMenu={(e) => handleContextMenu?.(e, s)}
+                                        style={{
+                                          fontSize: '12px',
+                                          color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                          background: active ? 'rgba(var(--accent-primary-rgb, 88, 101, 242), 0.14)' : 'var(--bg-card)',
+                                          border: `1px solid ${active ? 'var(--accent-primary)' : 'transparent'}`,
+                                          borderRadius: '7px',
+                                          padding: '6px 9px',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: '8px',
+                                          cursor: 'pointer',
+                                        }}
+                                      >
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+                                          <Play size={11} fill="currentColor" style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)', flexShrink: 0 }} />
+                                          {s.thumbnail && <img src={s.thumbnail} alt="" style={{ width: '26px', height: '26px', borderRadius: '4px', objectFit: 'cover', flexShrink: 0 }} />}
+                                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: active ? 700 : 500 }}>
+                                            {idx + 1}. {s.title} — {s.artist}
+                                          </span>
+                                        </div>
+                                        <span style={{ color: 'var(--text-muted)', flexShrink: 0 }}>{s.duration ? formatTime(s.duration) : ''}</span>
+                                      </div>
+                                    );
+                                  }) : (
                                     <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Playlist kosong.</div>
                                   )}
                                 </div>
@@ -1275,16 +1427,82 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
 
                     {userSubTab === 'likes' && (
                       userDetail.likedSongs?.length > 0 ? (
-                        userDetail.likedSongs.slice(0, 60).map((song: any, i: number) => (
-                          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 10px', borderRadius: '9px', background: 'var(--bg-sidebar)', border: '1px solid var(--border-color)' }}>
-                            {song.thumbnail && <img src={song.thumbnail} alt="" style={{ width: '36px', height: '36px', borderRadius: '6px', objectFit: 'cover' }} />}
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title}</div>
-                              <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist}</div>
-                            </div>
-                            {song.duration ? <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{formatTime(song.duration)}</span> : null}
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
+                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                              Menampilkan semua {userDetail.likedSongs.length} lagu disukai
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => playFromAdmin(userDetail.likedSongs, 0)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                background: 'var(--accent-primary)',
+                                color: accentBtnText,
+                                border: 'none',
+                                borderRadius: '999px',
+                                padding: '5px 12px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Play size={12} fill="currentColor" /> Putar Semua
+                            </button>
                           </div>
-                        ))
+                          {userDetail.likedSongs.map((song: any, i: number) => {
+                            const active = isTrackActive(song);
+                            return (
+                              <div
+                                key={`${song.id || song.title}-${i}`}
+                                onClick={() => playFromAdmin(userDetail.likedSongs, i)}
+                                onContextMenu={(e) => handleContextMenu?.(e, song)}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '10px',
+                                  padding: '8px 10px',
+                                  borderRadius: '9px',
+                                  background: active ? 'rgba(var(--accent-primary-rgb, 88, 101, 242), 0.14)' : 'var(--bg-sidebar)',
+                                  border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--border-color)'}`,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {song.thumbnail && <img src={song.thumbnail} alt="" style={{ width: '36px', height: '36px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }} />}
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div style={{ fontSize: '13px', fontWeight: 700, color: active ? 'var(--accent-primary)' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title}</div>
+                                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist}</div>
+                                </div>
+                                {song.duration ? <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{formatTime(song.duration)}</span> : null}
+                                <button
+                                  type="button"
+                                  title="Putar lagu"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    playFromAdmin(userDetail.likedSongs, i);
+                                  }}
+                                  style={{
+                                    width: '28px',
+                                    height: '28px',
+                                    borderRadius: '50%',
+                                    border: 'none',
+                                    background: active ? 'var(--accent-primary)' : 'rgba(var(--accent-primary-rgb, 88, 101, 242), 0.16)',
+                                    color: active ? accentBtnText : 'var(--accent-primary)',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <Play size={12} fill="currentColor" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </>
                       ) : (
                         <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>Belum ada lagu yang disukai.</div>
                       )

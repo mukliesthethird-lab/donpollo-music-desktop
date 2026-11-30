@@ -65,8 +65,33 @@ export const getHighResImage = (url: string | undefined) => {
   return url;
 };
 
+let compactThumbnailMode = false;
+
+export const setCompactThumbnailMode = (enabled: boolean) => {
+  compactThumbnailMode = Boolean(enabled);
+};
+
+export const isCompactThumbnailMode = () => compactThumbnailMode;
+
 export const getCleanThumbnail = (url: string | undefined) => {
   if (!url) return '';
+  if (compactThumbnailMode) {
+    if (url.includes('i.ytimg.com')) {
+      return url
+        .replace('maxresdefault.jpg', 'mqdefault.jpg')
+        .replace('sddefault.jpg', 'mqdefault.jpg')
+        .replace('hqdefault.jpg', 'mqdefault.jpg');
+    }
+    if (url.includes('mzstatic.com')) {
+      return url.replace(/\d+x\d+([a-zA-Z]*)\.jpg/i, '300x300$1.jpg');
+    }
+    if (url.includes('lh3.googleusercontent.com')) {
+      return url
+        .replace(/=w\d+-h\d+/i, '=w300-h300')
+        .replace(/=s\d+/i, '=s300');
+    }
+    return url;
+  }
   if (url.includes('i.ytimg.com') && url.includes('hqdefault.jpg')) {
     return url.replace('hqdefault.jpg', 'mqdefault.jpg');
   }

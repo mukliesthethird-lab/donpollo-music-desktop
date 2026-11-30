@@ -15,6 +15,7 @@ interface LibraryPageProps {
   toggleLike: (song: any) => void;
   isLiked: (id?: string) => boolean;
   setAddToPlaylistSong: (song: any) => void;
+  handleContextMenu?: (e: React.MouseEvent, song: any) => void;
   showToast: (msg: string, type?: any) => void;
   t: (key: any) => string;
 }
@@ -32,6 +33,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
   toggleLike,
   isLiked,
   setAddToPlaylistSong,
+  handleContextMenu,
   showToast,
   t,
 }) => (
@@ -94,7 +96,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {likedSongs.map((song, i) => (
-                    <div key={i} className={`offline-row ${currentSong?.id === song.id ? 'active-row' : ''}`} style={{ display: 'grid', gridTemplateColumns: '40px 1fr 100px 80px', padding: '12px 24px', alignItems: 'center', transition: 'background 0.2s', cursor: 'pointer', borderBottom: i === likedSongs.length - 1 ? 'none' : '1px solid rgba(255,255,255,0.03)' }} onClick={() => startPlayingFromList(likedSongs, i)}
+                    <div key={i} className={`offline-row ${currentSong?.id === song.id ? 'active-row' : ''}`} style={{ display: 'grid', gridTemplateColumns: '40px 1fr 100px 80px', padding: '12px 24px', alignItems: 'center', transition: 'background 0.2s', cursor: 'pointer', borderBottom: i === likedSongs.length - 1 ? 'none' : '1px solid rgba(255,255,255,0.03)' }} onClick={() => startPlayingFromList(likedSongs, i)} onContextMenu={(e) => handleContextMenu?.(e, song)}
                       draggable={true}
                       onDragStart={(e) => { setDraggedGlobalSong(song); applyDragGhost(e, song); }}
                       onDragEnd={(e) => { setDraggedGlobalSong(null); (e.currentTarget as HTMLElement).classList.remove('dragging-origin'); }}
@@ -153,7 +155,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {playHistory.map((song, i) => (
-                    <div key={i} className={`offline-row ${currentSong?.id === song.id ? 'active-row' : ''}`} style={{ display: 'grid', gridTemplateColumns: '40px 1fr 100px 80px', padding: '12px 24px', alignItems: 'center', transition: 'background 0.2s', cursor: 'pointer', borderBottom: i === playHistory.length - 1 ? 'none' : '1px solid rgba(255,255,255,0.03)' }} onClick={() => playSingleSong(song)}
+                    <div key={i} className={`offline-row ${currentSong?.id === song.id ? 'active-row' : ''}`} style={{ display: 'grid', gridTemplateColumns: '40px 1fr 100px 80px', padding: '12px 24px', alignItems: 'center', transition: 'background 0.2s', cursor: 'pointer', borderBottom: i === playHistory.length - 1 ? 'none' : '1px solid rgba(255,255,255,0.03)' }} onClick={() => playSingleSong(song)} onContextMenu={(e) => handleContextMenu?.(e, song)}
                       draggable={true}
                       onDragStart={(e) => { setDraggedGlobalSong(song); applyDragGhost(e, song); }}
                       onDragEnd={(e) => { setDraggedGlobalSong(null); (e.currentTarget as HTMLElement).classList.remove('dragging-origin'); }}

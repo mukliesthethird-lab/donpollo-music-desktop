@@ -38,6 +38,7 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
   const [inputText, setInputText] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
   const lastIdRef = useRef<number>(0);
+  const sentReactionIdsRef = useRef<Set<number>>(new Set());
   const feedRef = useRef<HTMLDivElement | null>(null);
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
@@ -56,6 +57,7 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
     setMessages([]);
     setUnreadCount(0);
     lastIdRef.current = 0;
+    sentReactionIdsRef.current.clear();
   }, [partyId]);
 
   // Poll party messages every 1.8s while in a party
@@ -96,7 +98,8 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
         }
 
         if (!isFirstLoad && reactionMsgs.length > 0) {
-          reactionMsgs.forEach((r, idx) => {
+          const freshReactions = reactionMsgs.filter(r => !sentReactionIdsRef.current.has(r.id));
+          freshReactions.forEach((r, idx) => {
             setTimeout(() => {
               spawnFloatingEmoji(r.content, r.senderName);
             }, idx * 120);
@@ -145,10 +148,11 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
         content: clean,
       });
       if (sent) {
-        if (sent.id > lastIdRef.current) {
-          lastIdRef.current = sent.id;
-        }
-        if (sent.type === 'chat') {
+        // Do NOT jump lastIdRef.current to sent.id, otherwise concurrent friend messages
+        // with smaller IDs created before the next poll would be permanently skipped!
+        if (sent.type === 'reaction') {
+          sentReactionIdsRef.current.add(sent.id);
+        } else if (sent.type === 'chat') {
           setMessages(prev => {
             if (prev.some(m => m.id === sent.id)) return prev;
             return [...prev, sent].slice(-50);

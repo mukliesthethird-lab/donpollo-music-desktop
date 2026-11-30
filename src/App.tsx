@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Home, Library, Plus, Mic2, Settings, Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, Volume2, VolumeX, ListMusic, UserCircle, ChevronRight, Search, AlertCircle, Loader2, Maximize2, X, ChevronLeft, ChevronUp, ChevronDown, Music, PanelRight, Trash2, Heart, LogOut, Check, FolderPlus, Headphones, Download, DownloadCloud, WifiOff, CheckCircle2, Paintbrush, Clock, Trophy, MinusCircle, Share2, Copy, Smartphone, Lock, Unlock, Subtitles, PenLine, Map as MapIcon, Users, FileText, Film, Upload, Keyboard, MessageSquare, Languages, ShieldCheck } from 'lucide-react';
+import { Home, Library, Plus, Mic2, Settings, Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, ListMusic, UserCircle, ChevronRight, Search, AlertCircle, Loader2, Maximize2, X, ChevronLeft, Music, Trash2, Heart, LogOut, Check, FolderPlus, Download, DownloadCloud, WifiOff, CheckCircle2, Paintbrush, Map as MapIcon, FileText, Film, Keyboard, MessageSquare } from 'lucide-react';
 import './index.css';
 import './themes.css';
 import { createTranslator } from './translations';
@@ -7,12 +7,15 @@ import type { Language } from './translations';
 
 const API_BASE_URL = 'http://179.41.4.182:7097';
 const SoundMap = React.lazy(() => import('./components/SoundMap').then(m => ({ default: m.SoundMap })));
-import { AudioVisualizer } from './components/AudioVisualizer';
 import { CommandPalette } from './components/CommandPalette';
 import { PartyChatOverlay } from './components/PartyChatOverlay';
-import { ShortcutsModal } from './components/ShortcutsModal';
 const WrappedStoryModal = React.lazy(() => import('./components/WrappedStoryModal').then(m => ({ default: m.WrappedStoryModal })));
 import { FullscreenPlayer } from './components/FullscreenPlayer';
+import { LoginScreen } from './components/LoginScreen';
+import { BottomPlayerBar } from './components/BottomPlayerBar';
+import { RightSidebar } from './components/RightSidebar';
+import { AppModals } from './components/AppModals';
+import { FriendActivityPanel } from './components/FriendActivityPanel';
 import { LibraryPage } from './pages/LibraryPage';
 import { DownloadsPage } from './pages/DownloadsPage';
 import { ArtistPage } from './pages/ArtistPage';
@@ -26,19 +29,19 @@ import {
   renderMixIcon,
   getHighResImage,
   getCleanThumbnail,
-  applyDragGhost,
+  setCompactThumbnailMode,
   type Page,
   type Playlist,
   type DiscordUser,
 } from './utils/mediaHelpers';
 import { translateLyricsLines } from './utils/lyricsTranslator';
 import { parseEnhancedLrcLine, parseNetEaseYRC, injectInstrumentalCues, type LyricWord } from './utils/karaokeLyrics';
-import { KaraokeLine } from './components/KaraokeLine';
 const WordLyricsEditorModal = React.lazy(() => import('./components/WordLyricsEditorModal').then(m => ({ default: m.WordLyricsEditorModal })));
-import { rankAudioResults, buildSmartSearchQuery, getAudioBadge, searchItunesTracks, formatTrackLikeSpotify, isUnwantedTrackVariant, userExplicitlyWantsAcoustic, userExplicitlyWantsRemix, userExplicitlyWantsLive, deduplicateTracks, cleanBaseSongTitle } from './utils/audioRanking';
+import { rankAudioResults, buildSmartSearchQuery, getAudioBadge, searchItunesTracks, formatTrackLikeSpotify, isUnwantedTrackVariant, userExplicitlyWantsAcoustic, userExplicitlyWantsRemix, userExplicitlyWantsLive, deduplicateTracks, cleanBaseSongTitle, doesArtistMatch, pickBestOfficialAudioMatch } from './utils/audioRanking';
 import { generateAlgorithmicMix, DEFAULT_MADE_FOR_YOU_PLAYLISTS, VIBE_CONFIGS } from './utils/vibeRecommendation';
 import type { VibeType } from './utils/vibeRecommendation';
 import { getMixPlaylistCover, isMixPlaylist } from './utils/spotifyMixCover';
+import { DEFAULT_PERFORMANCE_CONFIG, normalizePerformanceConfig, type PerformanceConfig } from './utils/performanceConfig';
 import { FEATURE_FLAGS } from './config/features';
 // ⚠️ Ganti dengan Client ID dari Discord Developer Portal Anda
 const DISCORD_CLIENT_ID = import.meta.env.VITE_DISCORD_CLIENT_ID || '';
@@ -138,6 +141,14 @@ function App() {
 
   // ─── Artist Page State ──────────────────────────────────────
   const [artistSongs, setArtistSongs] = useState<any[]>([]);
+  const [artistAlbums, setArtistAlbums] = useState<any[]>([]);
+  const [artistOfficialInfo, setArtistOfficialInfo] = useState<{ name: string; avatar: string; subtitle: string; browseId?: string } | null>(null);
+  const [searchTopArtist, setSearchTopArtist] = useState<{ name: string; avatar: string; subtitle: string; browseId?: string } | null>(null);
+  const [selectedArtistAlbum, setSelectedArtistAlbum] = useState<any | null>(null);
+  const [selectedAlbumTracks, setSelectedAlbumTracks] = useState<any[]>([]);
+  const [isAlbumTracksLoading, setIsAlbumTracksLoading] = useState(false);
+  const artistFetchIdRef = useRef<number>(0);
+  const albumFetchIdRef = useRef<number>(0);
   const [artistFilter, setArtistFilter] = useState<'popular' | 'newest'>('popular');
   const [isArtistLoading, setIsArtistLoading] = useState(false);
   const [isRecentExpanded, setIsRecentExpanded] = useState(false);
@@ -153,6 +164,8 @@ function App() {
   const [settings, setSettings] = useState<any>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('donpollo_settings') || '{}');
+      const perf = normalizePerformanceConfig(saved.performance);
+      setCompactThumbnailMode(perf.compactThumbnails);
       return {
         theme: 'default',
         layoutMode: 'left',
@@ -164,9 +177,22 @@ function App() {
         vibeCheckEnabled: true,
         vibeCheckInterval: 15,
         autoplay: true,
-        ...saved
+        ...saved,
+        performance: perf,
       };
-    } catch { return { theme: 'default', audioOutputDeviceId: 'default', searchCountry: 'auto', prioritizeOfficialAudio: true, vibeCheckEnabled: true, vibeCheckInterval: 15, autoplay: true }; }
+    } catch {
+      setCompactThumbnailMode(false);
+      return {
+        theme: 'default',
+        audioOutputDeviceId: 'default',
+        searchCountry: 'auto',
+        prioritizeOfficialAudio: true,
+        vibeCheckEnabled: true,
+        vibeCheckInterval: 15,
+        autoplay: true,
+        performance: { ...DEFAULT_PERFORMANCE_CONFIG },
+      };
+    }
   });
 
   // ─── Search ─────────────────────────────────────────────────
@@ -234,16 +260,42 @@ function App() {
 
   // ─── Debounced Search ───────────────────────────────────────
   const searchCacheRef = useRef<Record<string, any[]>>({});
+  const searchArtistCacheRef = useRef<Record<string, { name: string; avatar: string; subtitle: string; browseId?: string } | null>>({});
+
+  const fetchOfficialArtistInfo = useCallback(async (query: string) => {
+    const cleanQ = (query || '').trim();
+    if (cleanQ.length < 1) return null;
+    const hl = settingsRef.current?.language || settings?.language || 'en';
+    const api = (window as any).electronAPI;
+    try {
+      if (api?.searchYtmArtist) {
+        const res = await api.searchYtmArtist(cleanQ, hl);
+        if (res && res.avatar) return res;
+      }
+      const httpRes = await fetch(`${API_BASE_URL}/api/artist/info?q=${encodeURIComponent(cleanQ)}&hl=${encodeURIComponent(hl)}`);
+      if (httpRes.ok) {
+        const d = await httpRes.json();
+        return d?.artist || null;
+      }
+    } catch { }
+    return null;
+  }, [settings?.language]);
 
   useEffect(() => {
     if (searchQuery.length < 2) {
       setSuggestions([]);
+      setSearchTopArtist(null);
       return;
     }
 
     const cacheKey = `${searchQuery}_${homeMode}_${settings?.prioritizeOfficialAudio !== false}_${settings?.searchCountry || 'auto'}`;
     if (searchCacheRef.current[cacheKey]) {
       setSuggestions(searchCacheRef.current[cacheKey]);
+      if (homeMode !== 'podcast' && cacheKey in searchArtistCacheRef.current) {
+        setSearchTopArtist(searchArtistCacheRef.current[cacheKey]);
+      } else {
+        setSearchTopArtist(null);
+      }
       return;
     }
 
@@ -256,6 +308,7 @@ function App() {
         let results: any[] = [];
 
         if (isPodcast) {
+          setSearchTopArtist(null);
           // Podcast mode: Search iTunes podcasts directly (100% iTunes)
           const itunesSearchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(searchQuery)}&media=podcast&entity=podcast&limit=8`;
           let searchData: any = null;
@@ -294,11 +347,18 @@ function App() {
             }));
           }
         } else {
-          // Music mode: Search official YouTube Music audio directly, formatted like Spotify
+          // Music mode: Search official YouTube Music audio + official Artist profile in parallel
           const effectiveQuery = preferAudio ? buildSmartSearchQuery(searchQuery) : searchQuery;
+          const artistInfoPromise = fetchOfficialArtistInfo(searchQuery);
           let res = await fetch(`${API_BASE_URL}/api/search?q=${encodeURIComponent(effectiveQuery)}`, { signal: controller.signal });
           let data = await res.json();
           results = data.results || [];
+          artistInfoPromise.then((artistInfo) => {
+            if (!controller.signal.aborted) {
+              searchArtistCacheRef.current[cacheKey] = artistInfo;
+              setSearchTopArtist(artistInfo);
+            }
+          }).catch(() => { });
 
           // Fallback to plain query if audio query yielded zero results
           if (results.length === 0 && effectiveQuery !== searchQuery) {
@@ -348,6 +408,12 @@ function App() {
         }
 
         setSuggestions(results);
+        if (settingsRef.current?.performance?.autoTrimMemory) {
+          const searchKeys = Object.keys(searchCacheRef.current);
+          if (searchKeys.length >= 40) {
+            delete searchCacheRef.current[searchKeys[0]];
+          }
+        }
         searchCacheRef.current[cacheKey] = results;
       } catch (e: any) {
         if (e.name !== 'AbortError') {
@@ -374,12 +440,66 @@ function App() {
   const [activePartyId, setActivePartyId] = useState<string | null>(null);
   const [popupPartyId, setPopupPartyId] = useState<string | null>(null);
   const hostMissCountRef = useRef<number>(0);
+  const syncingGuestSongIdRef = useRef<string | null>(null);
+  const hostEndedAtRef = useRef<number>(0);
+  const hostAcceptedAtRef = useRef<number>(0);
+  const hostEmptyPollsRef = useRef<number>(0);
   const onlineUsersRef = useRef<any[]>([]);
   const [cacheSize, setCacheSize] = useState<number>(0);
   const [cachePath, setCachePath] = useState<string>('');
   const [showClearCacheConfirm, setShowClearCacheConfirm] = useState(false);
   const [isGuest, setIsGuest] = useState(false);
+  const activePartyIdRef = useRef<string | null>(null);
+  activePartyIdRef.current = activePartyId;
+  const isGuestPartyRef = useRef<boolean>(false);
+  isGuestPartyRef.current = isGuest && !!activePartyId;
   const savedGuestCrossfadeRef = useRef<string | null>(null);
+
+  const joinPartyAsGuest = useCallback(async (targetHostId: string) => {
+    if (!targetHostId) return;
+    const me = discordUserRef.current;
+    if (!isGuest && me && activePartyIdRef.current === me.id && targetHostId !== me.id) {
+      hostEndedAtRef.current = Date.now();
+      hostEmptyPollsRef.current = 0;
+      await (window as any).electronAPI?.deleteParty?.(me.id);
+    }
+    hostMissCountRef.current = 0;
+    syncingGuestSongIdRef.current = null;
+    setActivePartyId(targetHostId);
+    setIsGuest(true);
+    setPopupPartyId(null);
+  }, [isGuest]);
+
+  const leaveCurrentParty = useCallback(async () => {
+    if (isGuest) {
+      setIsGuest(false);
+      setActivePartyId(null);
+      setPopupPartyId(null);
+      if (audioRef.current) audioRef.current.pause();
+      setIsPlaying(false);
+    } else if (discordUserRef.current) {
+      const myId = discordUserRef.current.id;
+      hostEndedAtRef.current = Date.now();
+      hostEmptyPollsRef.current = 0;
+      setActivePartyId(null);
+      setPopupPartyId(null);
+      // Optimistically clear partyId from local friends so UI & auto-promote immediately settle
+      const cleaned = (onlineUsersRef.current || []).map((u: any) =>
+        u.partyId === myId ? { ...u, partyId: null } : u
+      );
+      onlineUsersRef.current = cleaned;
+      setOnlineUsers(cleaned);
+      await (window as any).electronAPI?.deleteParty?.(myId);
+    }
+  }, [isGuest]);
+
+  const markHostAcceptedGuest = useCallback(() => {
+    hostAcceptedAtRef.current = Date.now();
+    hostEmptyPollsRef.current = 0;
+    if (discordUserRef.current) {
+      setActivePartyId(discordUserRef.current.id);
+    }
+  }, []);
   // Cache Discord user info so offline collaborators still show username/avatar
   // Persisted in localStorage so it survives app restarts
   const collabUserCacheRef = useRef<Record<string, { username: string; avatarUrl: string }>>(
@@ -494,55 +614,99 @@ function App() {
     const fetchHits = async () => {
       try {
         const fetchItunesRSS = async (countryCode: string) => {
+          const cc = countryCode.toLowerCase();
           try {
-            const targetUrl = `https://rss.applemarketingtools.com/api/v2/${countryCode}/music/most-played/25/songs.json?nocache=${Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000))}`;
+            const targetUrl = `https://rss.marketingtools.apple.com/api/v2/${cc}/music/most-played/25/songs.json`;
             const data = (window as any).electronAPI
               ? await (window as any).electronAPI.fetchUrl(targetUrl)
               : await (await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`)).json();
 
             let feedData = data;
-            if (data && data.contents) {
-              try { feedData = JSON.parse(data.contents); } catch { }
+            if (typeof data === 'string') {
+              try { feedData = JSON.parse(data); } catch { }
+            }
+            if (feedData && feedData.contents) {
+              try { feedData = JSON.parse(feedData.contents); } catch { }
             }
 
-            if (feedData && feedData.feed && feedData.feed.results) {
-              const songs = feedData.feed.results
+            if (feedData && feedData.feed && Array.isArray(feedData.feed.results) && feedData.feed.results.length > 0) {
+              return feedData.feed.results
                 .filter((t: any) => !isUnwantedTrackVariant(t.name, t.artistName))
                 .map((t: any) => ({
                   id: null,
                   title: t.name,
                   artist: t.artistName,
-                  thumbnail: t.artworkUrl100 ? t.artworkUrl100.replace('100x100bb.jpg', '500x500bb.jpg') : '',
+                  thumbnail: t.artworkUrl100 ? t.artworkUrl100.replace('100x100bb.jpg', '300x300bb.jpg') : '',
                   duration: 0,
                   originalQuery: `${t.artistName} ${t.name} official audio`
                 }));
-              return songs;
             }
-          } catch (e) { console.error('RSS fetch failed', e); }
+          } catch (e) { console.error('RSS fetch failed, trying iTunes fallback:', cc, e); }
+
+          // Automatic fallback to iTunes Top Songs JSON feed
+          try {
+            const fallbackUrl = `https://itunes.apple.com/${cc}/rss/topsongs/limit=25/json`;
+            const raw = (window as any).electronAPI
+              ? await (window as any).electronAPI.fetchUrl(fallbackUrl)
+              : await (await fetch(fallbackUrl)).json();
+            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            const entries = parsed?.feed?.entry;
+            if (Array.isArray(entries) && entries.length > 0) {
+              return entries
+                .map((e: any) => {
+                  const title = e?.['im:name']?.label || '';
+                  const artist = e?.['im:artist']?.label || '';
+                  const imgs = Array.isArray(e?.['im:image']) ? e['im:image'] : [];
+                  const rawImg = imgs[imgs.length - 1]?.label || '';
+                  return {
+                    id: null,
+                    title,
+                    artist,
+                    thumbnail: rawImg ? rawImg.replace(/\d+x\d+bb\.png|\d+x\d+bb\.jpg/i, '300x300bb.jpg') : '',
+                    duration: 0,
+                    originalQuery: `${artist} ${title} official audio`
+                  };
+                })
+                .filter((t: any) => t.title && !isUnwantedTrackVariant(t.title, t.artist));
+            }
+          } catch (e) { console.error('iTunes RSS fallback failed:', cc, e); }
           return [];
         };
 
         const loadCategory = async (countryCode: string, setter: React.Dispatch<React.SetStateAction<any[]>>) => {
+          const cacheKey = `donpollo_cached_hits_${countryCode.toLowerCase()}`;
+          try {
+            const cached = localStorage.getItem(cacheKey);
+            if (cached) {
+              const parsed = JSON.parse(cached);
+              if (Array.isArray(parsed) && parsed.length > 0) setter(parsed);
+            }
+          } catch { }
+
           const songs = await fetchItunesRSS(countryCode);
           if (songs.length > 0) {
             setter(songs);
+            try { localStorage.setItem(cacheKey, JSON.stringify(songs)); } catch { }
 
             // Background Mapping for YouTube ID (Disabled by default to prevent startup RAM spikes & server overload)
             if (FEATURE_FLAGS.ENABLE_BACKGROUND_HITS_MAPPING) {
               (async () => {
                 for (let idx = 0; idx < songs.length; idx++) {
                   const song = songs[idx];
-                  const url = `${API_BASE_URL}/api/search?q=${encodeURIComponent(song.originalQuery)}`;
+                  const cleanQ = buildSmartSearchQuery(song.originalQuery || `${song.artist || ''} ${song.title || ''}`);
+                  const url = `${API_BASE_URL}/api/search?q=${encodeURIComponent(cleanQ)}`;
                   try {
                     const data = (window as any).electronAPI
                       ? await (window as any).electronAPI.fetchUrl(url)
                       : await (await fetch(url)).json();
 
                     if (data && data.results) {
-                      let candidates = data.results.filter((item: any) => item.duration >= 50 && item.duration <= 720);
-                      candidates = rankAudioResults(candidates, song.title || '', song.duration || 0);
-                      const studioCandidates = candidates.filter((item: any) => !isUnwantedTrackVariant(item.title, item.artist));
-                      const validYt = studioCandidates[0] || candidates[0] || data.results.find((item: any) => item.duration >= 60 && item.duration <= 480);
+                      const validYt = pickBestOfficialAudioMatch(
+                        data.results,
+                        song.title || '',
+                        song.artist || '',
+                        song.duration || 0
+                      );
                       if (validYt) {
                         setter(prev => {
                           const next = [...prev];
@@ -564,9 +728,16 @@ function App() {
           }
         };
 
+        // Fire all main country charts immediately in parallel (never blocked by ip-api.com)
+        loadCategory('us', setHitsInternational);
+        loadCategory('id', setHitsIndonesia);
+        loadCategory('jp', setHitsJapan);
+        loadCategory('kr', setHitsKorean);
+        loadCategory('mx', setHitsLatin);
+
         let localCountryCode = 'us';
         try {
-          const ipRes = await fetch('http://ip-api.com/json/');
+          const ipRes = await fetch('http://ip-api.com/json/', { signal: AbortSignal.timeout(3500) });
           const ipData = await ipRes.json();
           if (ipData && ipData.country && ipData.countryCode) {
             localCountryCode = ipData.countryCode.toLowerCase();
@@ -583,11 +754,6 @@ function App() {
         } catch (err) { }
 
         loadCategory(localCountryCode, setHitsLocal);
-        loadCategory('us', setHitsInternational);
-        loadCategory('id', setHitsIndonesia);
-        loadCategory('jp', setHitsJapan);
-        loadCategory('kr', setHitsKorean);
-        loadCategory('mx', setHitsLatin);
 
       } catch (e) {
         console.error("fetchHits error", e);
@@ -595,8 +761,12 @@ function App() {
     };
     fetchHits();
   }, []);
-  // ─── Podcast Fetch ───────────────────────────────────────────
+  // ─── Podcast Fetch (supports opt-in On-Demand loading when lazyLoadPodcasts is enabled) ───
+  const podcastsFetchedRef = useRef(false);
   useEffect(() => {
+    if (podcastsFetchedRef.current) return;
+    if (settings?.performance?.lazyLoadPodcasts && homeMode !== 'podcast') return;
+    podcastsFetchedRef.current = true;
     const fetchPodcasts = async () => {
       try {
         const loadPodcastCategory = async (region: string, setter: React.Dispatch<React.SetStateAction<any[]>>) => {
@@ -612,7 +782,7 @@ function App() {
           } catch { }
 
           try {
-            const targetUrl = `https://rss.applemarketingtools.com/api/v2/${region}/podcasts/top/25/podcasts.json?nocache=${Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000))}`;
+            const targetUrl = `https://rss.marketingtools.apple.com/api/v2/${region}/podcasts/top/25/podcasts.json?nocache=${Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000))}`;
             let data: any = null;
             try {
               data = (window as any).electronAPI?.fetchUrl
@@ -706,7 +876,7 @@ function App() {
       }
     };
     fetchPodcasts();
-  }, []);
+  }, [homeMode, settings?.performance?.lazyLoadPodcasts]);
 
   useEffect(() => {
     let unsubs: any[] = [];
@@ -771,12 +941,26 @@ function App() {
   useEffect(() => {
     const api = (window as any).electronAPI;
     if (!api?.onListenAlongInvite) return;
-    const unsub = api.onListenAlongInvite(({ userId, username }: { userId: string; username: string | null }) => {
+    const unsub = api.onListenAlongInvite(async ({ userId, username }: { userId: string; username: string | null }) => {
       if (!userId) return;
-      if (discordUserRef.current?.id === userId) return;
-      setActivePartyId(userId);
-      setIsGuest(true);
-      showToast(`Joining ${username ? username + "'s" : ''} session...`, 'success');
+      const me = discordUserRef.current;
+      if (!me) {
+        showToast(t('loginRequired') || 'Please log in with Discord first.', 'error');
+        return;
+      }
+      if (me.id === userId) return;
+      const targetHost = onlineUsersRef.current.find((u: any) => u.discordId === userId);
+      if (targetHost?.status === 'dnd') {
+        showToast(t('joinDisabled') || 'Host has disabled Listen Along (DND).', 'error');
+        return;
+      }
+      if (targetHost?.status === 'idle') {
+        const sent = await api.sendJoinRequest?.(userId, me.id, me.global_name || me.username);
+        if (sent) showToast(t('joinRequestSent') || 'Join request sent!', 'success');
+        return;
+      }
+      await joinPartyAsGuest(userId);
+      showToast(`${t('nowListeningWith') || 'Joining'} ${username || targetHost?.username || 'party'}...`, 'success');
     });
     return () => { if (unsub) unsub(); };
   }, []);
@@ -884,6 +1068,8 @@ function App() {
   const [volume, setVolume] = useState(settings.volume ?? 1);
   const [isMuted, setIsMuted] = useState(false);
   const [loopMode, setLoopMode] = useState<'off' | 'all' | 'one'>('off');
+  const loopModeRef = useRef(loopMode);
+  loopModeRef.current = loopMode;
   const [rightSidebarMode, setRightSidebarMode] = useState<'queue' | 'lyrics' | 'trending'>('queue');
   const [trendingCountry, setTrendingCountry] = useState<{ name: string, code: string } | null>(null);
   const [trendingSongs, setTrendingSongs] = useState<any[]>([]);
@@ -899,7 +1085,7 @@ function App() {
     setIsRightSidebarOpen(true);
     try {
       if (!code) throw new Error('No code, skip to fallback');
-      const targetUrl = `https://rss.applemarketingtools.com/api/v2/${code.toLowerCase()}/music/most-played/25/songs.json`;
+      const targetUrl = `https://rss.marketingtools.apple.com/api/v2/${code.toLowerCase()}/music/most-played/25/songs.json`;
       const data = (window as any).electronAPI
         ? await (window as any).electronAPI.fetchUrl(targetUrl)
         : await (await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`)).json();
@@ -1227,9 +1413,10 @@ function App() {
 
   // ─── Pre-fetch (Pre-cache) Next Song ───
   useEffect(() => {
+    if (settings?.performance?.disablePrefetch) return;
     if (queue.length > 0 && currentIndex >= 0 && currentIndex < queue.length - 1) {
       const nextSong = queue[currentIndex + 1];
-      if (!nextSong) return;
+      if (!nextSong || !nextSong.id || nextSong.id === 'null' || nextSong.id === 'undefined') return;
 
       const prepareNext = () => {
         const isStreamingOnly = !!nextSong.isPodcast || homeMode === 'podcast' || (nextSong.duration && nextSong.duration >= 900);
@@ -1306,11 +1493,14 @@ function App() {
             ? (isPlayingNow ? `${activeSong.id}-${Math.floor(progress / 5)}` : `paused-${activeSong.id}-${Math.floor(progress)}`)
             : 'idle';
 
-          const isHosting = !isGuest && !!discordUser && activePartyId === discordUser.id;
+          const knownUsers = onlineUsersRef.current || [];
+          const withinHostEndCooldown = Date.now() - hostEndedAtRef.current < 5000;
+          const hasPartyGuestsNow = !isGuest && !withinHostEndCooldown && !!discordUser && knownUsers.some((u: any) => u.partyId === discordUser.id);
+          const isHosting = !isGuest && !!discordUser && (activePartyId === discordUser.id || hasPartyGuestsNow);
           const currentPartyId = isGuest ? activePartyId : (isHosting ? discordUser.id : null);
-          const hostFriend = isGuest && activePartyId ? onlineUsers.find((u: any) => u.discordId === activePartyId) : null;
+          const hostFriend = isGuest && activePartyId ? knownUsers.find((u: any) => u.discordId === activePartyId) : null;
           const partyPeersCount = currentPartyId
-            ? onlineUsers.filter((u: any) => u.partyId === currentPartyId && u.discordId !== discordUser.id).length
+            ? knownUsers.filter((u: any) => u.partyId === currentPartyId && u.discordId !== discordUser.id).length
             : 0;
 
           const extraData = {
@@ -1342,6 +1532,10 @@ function App() {
             }
           }
 
+          if (settings?.performance?.disableSocialSync && !isGuest && !activePartyId) {
+            return;
+          }
+
           let users: any[] = [];
           let reqs: any = { incoming: [], outgoing: [] };
           let collabs: any[] = [];
@@ -1359,10 +1553,11 @@ function App() {
                   currentTime: audioRef.current?.currentTime || 0,
                   isPlaying: isPlayingNow,
                   timestamp: Date.now(),
-                  crossfade: parseInt(localStorage.getItem('donpollo_crossfade') || '0', 10)
+                  crossfade: parseInt(localStorage.getItem('donpollo_crossfade') || '0', 10),
+                  loopMode: loopModeRef.current
                 } : null,
                 partyId: currentPartyId,
-                status: (document.hidden && userStatus === 'online') ? 'idle' : userStatus,
+                status: userStatus,
                 customStatus: myCustomStatusRef.current,
                 queue: activeQueue
               },
@@ -1385,10 +1580,11 @@ function App() {
                 currentTime: audioRef.current?.currentTime || 0,
                 isPlaying: isPlayingNow,
                 timestamp: Date.now(),
-                crossfade: parseInt(localStorage.getItem('donpollo_crossfade') || '0', 10)
+                crossfade: parseInt(localStorage.getItem('donpollo_crossfade') || '0', 10),
+                loopMode: loopModeRef.current
               } : null,
               partyId: currentPartyId,
-              status: (document.hidden && userStatus === 'online') ? 'idle' : userStatus,
+              status: userStatus,
               customStatus: myCustomStatusRef.current,
               queue: activeQueue
             });
@@ -1399,6 +1595,32 @@ function App() {
             }
             if (!isGuest) {
               queueReqs = await (window as any).electronAPI.pollQueueRequests(discordUser.id);
+            }
+          }
+
+          const isSyncSuccess = !syncError;
+          const hasActiveGuests = !!discordUser && users.some((u: any) => u.partyId === discordUser.id);
+          // Auto-promote Host when friends join directly (online status), respecting cooldown after Host leaves
+          if (
+            !isGuest &&
+            discordUser &&
+            activePartyId !== discordUser.id &&
+            hasActiveGuests &&
+            Date.now() - hostEndedAtRef.current > 5000
+          ) {
+            hostEmptyPollsRef.current = 0;
+            setActivePartyId(discordUser.id);
+          } else if (!isGuest && discordUser && activePartyId === discordUser.id && isSyncSuccess) {
+            // Auto-close empty Host party when all guests have left (with 10s grace after accepting a join request)
+            if (hasActiveGuests || Date.now() - hostAcceptedAtRef.current < 10000) {
+              hostEmptyPollsRef.current = 0;
+            } else {
+              hostEmptyPollsRef.current += 1;
+              if (hostEmptyPollsRef.current >= 4) {
+                hostEmptyPollsRef.current = 0;
+                setActivePartyId(null);
+                (window as any).electronAPI?.deleteParty?.(discordUser.id);
+              }
             }
           }
 
@@ -1413,7 +1635,8 @@ function App() {
                 discordUser.id,
                 {
                   ...activeSong,
-                  crossfade: parseInt(localStorage.getItem('donpollo_crossfade') || '0', 10)
+                  crossfade: parseInt(localStorage.getItem('donpollo_crossfade') || '0', 10),
+                  loopMode: loopModeRef.current
                 },
                 audioRef.current?.currentTime || 0,
                 isPlayingNow
@@ -1421,7 +1644,6 @@ function App() {
             }
           }
 
-          const isSyncSuccess = !syncError;
           if (users.length > 0) {
             onlineUsersRef.current = users;
             setOnlineUsers(users);
@@ -1482,9 +1704,12 @@ function App() {
             const allAccepted = reqs.outgoing.filter((r: any) => r.status === 'accepted');
             const allRejected = reqs.outgoing.filter((r: any) => r.status === 'rejected');
             const allKicked = reqs.outgoing.filter((r: any) => r.status === 'kicked');
+            const allEnded = reqs.outgoing.filter((r: any) => r.status === 'ended');
 
             if (allAccepted.length > 0) {
               if (!isGuest) {
+                hostMissCountRef.current = 0;
+                syncingGuestSongIdRef.current = null;
                 setActivePartyId(allAccepted[0].hostId);
                 setIsGuest(true);
                 showToast(t('nowListeningWith') + '...', 'success');
@@ -1502,7 +1727,7 @@ function App() {
             }
 
             if (allKicked.length > 0) {
-              if (isGuest) {
+              if (isGuest && allKicked.some((r: any) => !activePartyId || r.hostId === activePartyId)) {
                 showToast(t('kickedFromParty') || 'You have been kicked from the party', 'error');
                 setIsGuest(false);
                 setActivePartyId(null);
@@ -1511,6 +1736,19 @@ function App() {
                 setIsPlaying(false);
               }
               for (const req of allKicked) {
+                await (window as any).electronAPI.respondJoinRequest(req.id, 'consumed');
+              }
+            }
+
+            if (allEnded.length > 0) {
+              if (isGuest && allEnded.some((r: any) => !activePartyId || r.hostId === activePartyId)) {
+                showToast(t('hostLeftParty'), 'error');
+                setIsGuest(false);
+                setActivePartyId(null);
+                if (audioRef.current) audioRef.current.pause();
+                setIsPlaying(false);
+              }
+              for (const req of allEnded) {
                 await (window as any).electronAPI.respondJoinRequest(req.id, 'consumed');
               }
             }
@@ -1553,6 +1791,11 @@ function App() {
       }
     };
 
+    if (settings?.performance?.disableSocialSync && !isGuest && !activePartyId) {
+      setOnlineUsers([]);
+      (window as any).electronAPI?.notifyClosing?.(discordUser.id);
+    }
+
     syncPresenceRef.current = syncPresence;
     syncPresence();
     let presenceInterval: ReturnType<typeof setInterval>;
@@ -1561,15 +1804,19 @@ function App() {
       if (presenceInterval) clearInterval(presenceInterval);
       const isHosting = !isGuest && !!discordUser && activePartyId === discordUser.id;
       const isParty = isGuest || !!activePartyId || isHosting;
+      if (settings?.performance?.disableSocialSync && !isParty) return;
       // Untuk Listen Along / Party: SELALU 1.5 detik (1500ms) agar sinkronisasi pemutaran dengan teman tetap instan dan presisi
       const isHidden = !isParty && typeof document !== 'undefined' && document.visibilityState === 'hidden';
       const intervalMs = isParty ? 1500 : (isHidden ? 20000 : 5000);
       presenceInterval = setInterval(syncPresence, intervalMs);
     };
 
-    setupInterval();
+    if (!settings?.performance?.disableSocialSync || isGuest || !!activePartyId) {
+      setupInterval();
+    }
 
     const handleVisibilityChange = () => {
+      if (settings?.performance?.disableSocialSync && !isGuest && !activePartyId) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         syncPresence();
       }
@@ -1589,7 +1836,7 @@ function App() {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
     };
-  }, [discordUser, activePartyId, userStatus, isGuest, settings.discordActivityEnabled]);
+  }, [discordUser, activePartyId, userStatus, isGuest, settings.discordActivityEnabled, settings?.performance?.disableSocialSync]);
 
   useEffect(() => {
     if (discordUser && syncPresenceRef.current) {
@@ -1605,14 +1852,44 @@ function App() {
   }, [currentSong?.id, isPlaying, isGuest, discordUser, activePartyId]);
 
   // ─── Lyrics ──────────────────────────────────────────────────
-  const [lyricsData, setLyricsData] = useState<{ time: number, text: string, romanizedText?: string, isInstrumental?: boolean, words?: LyricWord[] }[] | null>(null);
+  const [lyricsData, setLyricsData] = useState<{ time: number, text: string, romanizedText?: string, romanizedWords?: LyricWord[], isInstrumental?: boolean, words?: LyricWord[] }[] | null>(null);
   const [lyricsContributor, setLyricsContributor] = useState<string | null>(null);
-  const [showRomanized, setShowRomanized] = useState(true);
+  const [showRomanized, setShowRomanizedState] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('donpollo_show_romanized');
+      return saved !== null ? saved === 'true' : false;
+    } catch {
+      return false;
+    }
+  });
+  const romanizedReqIdRef = useRef<number>(-1);
+  const setShowRomanized = useCallback((val: boolean) => {
+    if (val && settingsRef.current?.performance?.disableAutoRomanization) {
+      showToast(t('perfOptDisableRomanize'), 'error');
+      return;
+    }
+    setShowRomanizedState(val);
+    try { localStorage.setItem('donpollo_show_romanized', String(val)); } catch { }
+  }, []);
   const [isLyricsOverlayOpen, setIsLyricsOverlayOpen] = useState(false);
   const [isLyricsOverlayLocked, setIsLyricsOverlayLocked] = useState(true);
   const [showWordLyricsEditor, setShowWordLyricsEditor] = useState(false);
   const [isLyricsQaAdmin, setIsLyricsQaAdmin] = useState(false);
   const [pendingLyricsQaCount, setPendingLyricsQaCount] = useState(0);
+  const isLyricsQaAdminRef = useRef(false);
+  isLyricsQaAdminRef.current = isLyricsQaAdmin;
+  const secretAdminClicksRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+  const handleSecretLogoClick = useCallback(() => {
+    if (!isLyricsQaAdminRef.current) return;
+    const now = Date.now();
+    const cur = secretAdminClicksRef.current;
+    const nextCount = now - cur.lastAt <= 1800 ? cur.count + 1 : 1;
+    secretAdminClicksRef.current = { count: nextCount, lastAt: now };
+    if (nextCount >= 5) {
+      secretAdminClicksRef.current = { count: 0, lastAt: 0 };
+      navigate('qa-review');
+    }
+  }, []);
   const [showLyricTranslation, setShowLyricTranslation] = useState(false);
   const [translatedLyrics, setTranslatedLyrics] = useState<string[] | null>(null);
   const [isTranslatingLyrics, setIsTranslatingLyrics] = useState(false);
@@ -1748,6 +2025,7 @@ function App() {
 
       const source = ctx.createMediaElementSource(audio);
       (audio as any)._webaudio_connected = true;
+      (audio as any)._webaudio_source = source;
       sourceNodeRef.current = source;
 
       if (!autoGainNodeRef.current) {
@@ -1906,7 +2184,7 @@ function App() {
   };
 
   // ─── Context Menu ──────────────────────────────────────────────
-  const [contextMenu, setContextMenu] = useState<{ x: number, y: number, song: any } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; song: any; mode?: 'default' | 'queue'; queueIndex?: number } | null>(null);
 
   useEffect(() => {
     const closeAllContextMenus = () => {
@@ -2091,6 +2369,12 @@ function App() {
 
       Promise.all([profilePromise, percPromise]).then(([data, perc]) => {
         if (cancelled) return;
+        if (settingsRef.current?.performance?.autoTrimMemory) {
+          const profKeys = Object.keys(profileCacheRef.current);
+          if (profKeys.length >= 30) {
+            delete profileCacheRef.current[profKeys[0]];
+          }
+        }
         profileCacheRef.current[activeProfileId] = { data, percentile: perc, ts: Date.now() };
         setProfileData(data);
         if (perc !== null) setListenerPercentile(perc);
@@ -2107,8 +2391,66 @@ function App() {
   }, [activePage, activeProfileId]);
 
   useEffect(() => {
-    localStorage.setItem('donpollo_settings', JSON.stringify({ ...settings, volume }));
-  }, [settings, volume]);
+    const persistedSettings = (isGuest && savedGuestCrossfadeRef.current !== null)
+      ? { ...settings, crossfade: savedGuestCrossfadeRef.current, volume }
+      : { ...settings, volume };
+    localStorage.setItem('donpollo_settings', JSON.stringify(persistedSettings));
+  }, [settings, volume, isGuest]);
+
+  // Sync opt-in Performance & RAM Saver modes (completely inactive in Normal mode)
+  useEffect(() => {
+    const perf: PerformanceConfig = normalizePerformanceConfig(settings?.performance);
+    setCompactThumbnailMode(perf.compactThumbnails);
+    document.body.classList.toggle('ram-reduced-gpu', perf.reducedGpuEffects);
+    document.body.classList.toggle('ram-pause-hidden', perf.pauseWhenHidden);
+    document.body.classList.toggle('ram-no-animations', perf.disableAnimations);
+
+    if (!perf.pauseWhenHidden) {
+      document.body.classList.remove('app-hidden');
+      return;
+    }
+
+    const syncVisibility = () => {
+      document.body.classList.toggle('app-hidden', document.hidden);
+    };
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      document.body.classList.remove('app-hidden');
+    };
+  }, [settings?.performance]);
+
+  // Pull authoritative performance config from Electron config.json on startup
+  useEffect(() => {
+    const api = (window as any).electronAPI;
+    if (!api?.getPerformanceConfig) return;
+    api.getPerformanceConfig().then((diskCfg: any) => {
+      if (!diskCfg) return;
+      const normalized = normalizePerformanceConfig(diskCfg);
+      setSettings((prev: any) => ({ ...prev, performance: normalized }));
+    }).catch(() => { });
+  }, []);
+
+  const handleApplyPerformanceConfig = async (nextPerf: PerformanceConfig, shouldRestart: boolean) => {
+    const normalized = normalizePerformanceConfig(nextPerf);
+    const updatedSettings = { ...settings, volume, performance: normalized };
+    setSettings(updatedSettings);
+    try {
+      localStorage.setItem('donpollo_settings', JSON.stringify(updatedSettings));
+    } catch { }
+    const api = (window as any).electronAPI;
+    if (api?.setPerformanceConfig) {
+      await api.setPerformanceConfig(normalized);
+    }
+    if (shouldRestart) {
+      if (api?.relaunchApp) {
+        await api.relaunchApp();
+      } else {
+        window.location.reload();
+      }
+    }
+  };
 
   //   // --- Listen time tracker
   useEffect(() => {
@@ -2248,6 +2590,28 @@ function App() {
     audio.addEventListener('timeupdate', handleTimeUpdate);
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('error', handleError);
+    (audio as any)._donpollo_cleanup = () => {
+      audio.removeEventListener('timeupdate', handleTimeUpdate);
+      audio.removeEventListener('ended', handleEnded);
+      audio.removeEventListener('error', handleError);
+    };
+  }, []);
+
+  const cleanupOldAudioIfTrimEnabled = useCallback((audio: HTMLAudioElement | null) => {
+    if (!audio) return;
+    audio.pause();
+    const cleanup = (audio as any)._donpollo_cleanup;
+    if (typeof cleanup === 'function') {
+      try { cleanup(); } catch { }
+      delete (audio as any)._donpollo_cleanup;
+    }
+    const sourceNode = (audio as any)._webaudio_source as MediaElementAudioSourceNode | undefined;
+    if (sourceNode) {
+      try { sourceNode.disconnect(); } catch { }
+      delete (audio as any)._webaudio_source;
+    }
+    audio.removeAttribute('src');
+    audio.load();
   }, []);
 
   const ensureAudioType = (isPodcast: boolean, forceRecreate = false) => {
@@ -2256,9 +2620,7 @@ function App() {
 
     if (audioRef.current) {
       if (audioRef.current !== fadeAudioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.removeAttribute('src');
-        audioRef.current.load();
+        cleanupOldAudioIfTrimEnabled(audioRef.current);
       }
     }
 
@@ -2341,9 +2703,7 @@ function App() {
             oldAudio.volume -= fadeStep;
           } else {
             oldAudio.volume = 0;
-            oldAudio.pause();
-            oldAudio.removeAttribute('src');
-            oldAudio.load();
+            cleanupOldAudioIfTrimEnabled(oldAudio);
             clearInterval(fadeIntervalsRef.current.out);
             if (fadeAudioRef.current === oldAudio) fadeAudioRef.current = null;
             isCrossfadingRef.current = false;
@@ -3091,6 +3451,32 @@ function App() {
       cleanTitle = cleanTitle.replace(/['"“”‘’]/g, '').trim();
       if (!cleanTitle) cleanTitle = title.replace(/['"“”‘’]/g, '').trim();
 
+      // 1. Check Community MySQL word-synced lyrics FIRST (so songs without LRCLIB base lyrics still load!)
+      const songIdForSync = currentSongRef.current?.id || '';
+      let prefetchedYrc: string | null = null;
+      try {
+        const wordRes = await fetch(
+          `${API_BASE_URL}/api/lyrics/word_synced?id=${encodeURIComponent(songIdForSync)}&title=${encodeURIComponent(cleanTitle)}&artist=${encodeURIComponent(finalArtist)}&raw_title=${encodeURIComponent(title)}&raw_artist=${encodeURIComponent(artist)}&duration=${Math.round(songDuration || 0)}`
+        );
+        if (wordRes.ok && lyricsRequestIdRef.current === reqId) {
+          const wordData = await wordRes.json();
+          if (wordData?.available) {
+            if (wordData.source === 'community' && Array.isArray(wordData.lines) && wordData.lines.length > 0) {
+              const savedUserOffset = getSavedLyricsOffset(songIdForSync);
+              setLyricsOffset(savedUserOffset !== null ? savedUserOffset : 0);
+              const communityLines = injectInstrumentalCues(wordData.lines);
+              setLyricsData(communityLines);
+              setLyricsContributor(wordData.contributor || 'Community');
+              return;
+            } else if (wordData.yrc) {
+              prefetchedYrc = wordData.yrc;
+            }
+          }
+        }
+      } catch { }
+
+      if (lyricsRequestIdRef.current !== reqId) return;
+
       const queriesToTry = [
         `track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(finalArtist)}`,
         `q=${encodeURIComponent(`${cleanTitle} ${finalArtist}`)}`,
@@ -3172,69 +3558,42 @@ function App() {
           const parsed = parseLRC(bestMatch.syncedLyrics);
           if (parsed) {
             if (lyricsRequestIdRef.current !== reqId) return;
-            setLyricsData(parsed);
-
-            // Try Community MySQL word-synced lyrics first, then NetEase YRC (0% AI CPU)
             const hasEnhancedWords = parsed.some((p: any) => p.words && p.words.length > 0);
-            const songIdForSync = currentSongRef.current?.id || '';
-            if (!hasEnhancedWords) {
-              (async () => {
-                try {
-                  const yrcRes = await fetch(
-                    `${API_BASE_URL}/api/lyrics/word_synced?id=${encodeURIComponent(songIdForSync)}&title=${encodeURIComponent(cleanTitle)}&artist=${encodeURIComponent(finalArtist)}&duration=${Math.round(songDuration || 0)}`
-                  );
-                  if (!yrcRes.ok) return;
-                  const yrcData = await yrcRes.json();
-                  if (!yrcData?.available || lyricsRequestIdRef.current !== reqId) return;
-                  if (yrcData.source === 'community' && Array.isArray(yrcData.lines) && yrcData.lines.length > 0) {
-                    setLyricsData(injectInstrumentalCues(yrcData.lines));
-                    setLyricsContributor(yrcData.contributor || 'Community');
-                  } else if (yrcData.yrc) {
-                    const yrcParsed = parseNetEaseYRC(yrcData.yrc);
-                    if (yrcParsed && yrcParsed.length > 0) {
-                      setLyricsData(yrcParsed);
-                    }
-                  }
-                } catch { }
-              })();
-            }
-
-            // Auto Romanization
-            setTimeout(async () => {
-              if (lyricsRequestIdRef.current !== reqId) return;
-              try {
-                const textSample = parsed.map((p: any) => p.text).join(' ');
-                let lang: 'ko' | 'ja' | null = null;
-                if (/[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/.test(textSample)) lang = 'ko';
-                else if (/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(textSample)) lang = 'ja';
-
-                if (lang && (window as any).electronAPI) {
-                  const combinedText = parsed.map((p: any) => p.text || '').join('\n');
-                  const romText = await (window as any).electronAPI.romanizeLyrics(combinedText, lang);
-                  if (romText && lyricsRequestIdRef.current === reqId) {
-                    const romLines = romText.split('\n');
-                    setLyricsData(prev => {
-                      if (!prev || lyricsRequestIdRef.current !== reqId) return prev;
-                      return prev.map((item, i) => ({
-                        ...item,
-                        romanizedText: romLines[i] ? romLines[i].trim() : undefined
-                      }));
-                    });
-                  }
-                }
-              } catch (e) {
-                console.error('Romanization failed', e);
+            if (!hasEnhancedWords && prefetchedYrc) {
+              const yrcParsed = parseNetEaseYRC(prefetchedYrc);
+              if (yrcParsed && yrcParsed.length > 0) {
+                setLyricsData(yrcParsed);
+                return;
               }
-            }, 100);
+            }
+            setLyricsData(parsed);
           } else {
             if (lyricsRequestIdRef.current === reqId) {
               setPlainLyrics(bestMatch.plainLyrics || t('lyricsNotLRC'));
             }
           }
+        } else if (prefetchedYrc) {
+          const yrcParsed = parseNetEaseYRC(prefetchedYrc);
+          if (yrcParsed && yrcParsed.length > 0 && lyricsRequestIdRef.current === reqId) {
+            setLyricsData(yrcParsed);
+          } else if (bestMatch && bestMatch.plainLyrics && lyricsRequestIdRef.current === reqId) {
+            setPlainLyrics(bestMatch.plainLyrics);
+          } else if (lyricsRequestIdRef.current === reqId) {
+            setPlainLyrics(t('lyricsNotFound'));
+          }
         } else if (bestMatch && bestMatch.plainLyrics) {
           if (lyricsRequestIdRef.current === reqId) setPlainLyrics(bestMatch.plainLyrics);
         } else {
           if (lyricsRequestIdRef.current === reqId) setPlainLyrics(t('lyricsNotFound'));
+        }
+      } else if (prefetchedYrc) {
+        const yrcParsed = parseNetEaseYRC(prefetchedYrc);
+        if (yrcParsed && yrcParsed.length > 0 && lyricsRequestIdRef.current === reqId) {
+          const savedUserOffset = getSavedLyricsOffset(songIdForSync);
+          setLyricsOffset(savedUserOffset !== null ? savedUserOffset : 0);
+          setLyricsData(yrcParsed);
+        } else if (lyricsRequestIdRef.current === reqId) {
+          setPlainLyrics(t('lyricsNotFound'));
         }
       } else {
         if (lyricsRequestIdRef.current === reqId) setPlainLyrics(t('lyricsNotFound'));
@@ -3366,16 +3725,14 @@ function App() {
                 ? scored[0].item
                 : resData.results.find((item: any) => item.duration >= 120) || resData.results[0];
             } else {
-              let candidates = resData.results.filter((item: any) => item.duration >= 50 && item.duration <= 720);
-              if (settings?.prioritizeOfficialAudio !== false) {
-                candidates = rankAudioResults(candidates, song.title || query, song.duration || 0);
-              }
               const wantsVariant = userExplicitlyWantsAcoustic(song.title || query) || userExplicitlyWantsRemix(song.title || query) || userExplicitlyWantsLive(song.title || query);
-              if (!wantsVariant) {
-                const studioCandidates = candidates.filter((item: any) => !isUnwantedTrackVariant(item.title, item.artist));
-                if (studioCandidates.length > 0) candidates = studioCandidates;
-              }
-              validYt = candidates[0] || resData.results.find((item: any) => item.duration >= 60 && item.duration <= 480) || resData.results[0];
+              validYt = pickBestOfficialAudioMatch(
+                resData.results,
+                song.title || query,
+                song.artist || '',
+                song.duration || 0,
+                wantsVariant
+              );
             }
 
             if (validYt) {
@@ -3387,6 +3744,7 @@ function App() {
               setOriginalQueue(prev => prev.map(q => q.title === song.title ? { ...q, id: song.id, duration: song.duration } : q));
               setTopPodcasts(prev => prev.map(p => p.title === song.title ? { ...p, id: song.id, duration: song.duration } : p));
               setArtistSongs(prev => prev.map(a => a.title === song.title ? { ...a, id: song.id, duration: song.duration } : a));
+              setSelectedAlbumTracks(prev => prev.map(a => a.title === song.title ? { ...a, id: song.id, duration: song.duration } : a));
             } else {
               showToast('Audio source not found.', 'error');
               return;
@@ -3535,18 +3893,17 @@ function App() {
 
           showToast(isRestricted ? t('toastVideoLocked') : 'Gagal memutar audio dari server. Mencoba lagu berikutnya...', 'error');
           setIsPlaying(false);
-          if (handleNextRef.current) setTimeout(() => handleNextRef.current(), 1500);
+          if (!(isGuest && activePartyId) && handleNextRef.current) setTimeout(() => handleNextRef.current(), 1500);
         });
       }
     } catch (err: any) {
       showToast(err.message, 'error');
       setIsPlaying(false);
-      if (handleNextRef.current) setTimeout(() => handleNextRef.current(), 1500);
+      if (!(isGuest && activePartyId) && handleNextRef.current) setTimeout(() => handleNextRef.current(), 1500);
     }
   };
 
   // ─── Listen Along Sync Effect ───
-  const syncingGuestSongIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (isGuest && activePartyId) {
       const hostUser = onlineUsers.find(u => u.discordId === activePartyId);
@@ -3556,7 +3913,7 @@ function App() {
         if (hostCrossfadeVal !== undefined && hostCrossfadeVal !== null) {
           const hostCfStr = String(hostCrossfadeVal);
           if (savedGuestCrossfadeRef.current === null) {
-            savedGuestCrossfadeRef.current = localStorage.getItem('donpollo_crossfade') || '0';
+            savedGuestCrossfadeRef.current = String(settingsRef.current?.crossfade ?? localStorage.getItem('donpollo_crossfade') ?? '0');
           }
           setSettings((prev: any) => (String(prev.crossfade ?? '0') === hostCfStr ? prev : { ...prev, crossfade: hostCfStr }));
         }
@@ -3603,8 +3960,12 @@ function App() {
             if (audioRef.current) {
               if (hs.isPlaying && audioRef.current.paused) {
                 audioRef.current.play().catch(() => { });
+                setIsPlaying(true);
               } else if (!hs.isPlaying && !audioRef.current.paused) {
                 audioRef.current.pause();
+                setIsPlaying(false);
+              } else {
+                setIsPlaying(Boolean(hs.isPlaying));
               }
 
               if (hs.isPlaying) {
@@ -3635,6 +3996,10 @@ function App() {
                 if (audioRef.current.playbackRate !== 1.0) {
                   audioRef.current.playbackRate = 1.0;
                 }
+                if (Math.abs(audioRef.current.currentTime - targetTime) > 1.5) {
+                  audioRef.current.currentTime = targetTime;
+                  setProgress(targetTime);
+                }
               }
             }
           }
@@ -3644,8 +4009,7 @@ function App() {
             const hq = hostUser.queue;
             const isSameQueue = (prev: any[]) =>
               prev.length === hq.length &&
-              prev[0]?.id === hq[0]?.id &&
-              prev[prev.length - 1]?.id === hq[hq.length - 1]?.id;
+              prev.every((s, idx) => s?.id === hq[idx]?.id && s?.title === hq[idx]?.title);
             setQueue(prev => (isSameQueue(prev) ? prev : hq));
             setOriginalQueue(prev => (isSameQueue(prev) ? prev : hq));
           }
@@ -3678,6 +4042,85 @@ function App() {
       }
     }
   }, [isGuest, activePartyId, currentSong?.isPodcast, podcastSpeed]);
+
+  // ─── On-Demand Romanization Effect (only runs when Romanize toggle is ON & not disabled in RAM Saver) ───
+  useEffect(() => {
+    if (!showRomanized) return;
+    if (settings?.performance?.disableAutoRomanization) return;
+    if (!lyricsData || lyricsData.length === 0) return;
+
+    const capturedReqId = lyricsRequestIdRef.current;
+    if (romanizedReqIdRef.current === capturedReqId) return;
+
+    const textSample = lyricsData.map((p) => p.text || '').join(' ');
+    let lang: 'ko' | 'ja' | null = null;
+    if (/[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/.test(textSample)) lang = 'ko';
+    else if (/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(textSample)) lang = 'ja';
+
+    if (!lang) {
+      romanizedReqIdRef.current = capturedReqId;
+      return;
+    }
+
+    const api = (window as any).electronAPI;
+    if (!api) return;
+
+    let cancelled = false;
+    let completed = false;
+    romanizedReqIdRef.current = capturedReqId;
+
+    const timer = setTimeout(async () => {
+      if (cancelled || lyricsRequestIdRef.current !== capturedReqId) return;
+      if (settingsRef.current?.performance?.disableAutoRomanization) return;
+      try {
+        if (api.romanizeLyricsLines) {
+          const payload = lyricsData.map((l) => ({
+            text: l.text,
+            time: l.time,
+            isInstrumental: l.isInstrumental,
+            words: l.words,
+          }));
+          const romResults = await api.romanizeLyricsLines(payload, lang);
+          if (cancelled || !Array.isArray(romResults) || lyricsRequestIdRef.current !== capturedReqId) return;
+          completed = true;
+          setLyricsData((prev) => {
+            if (!prev || lyricsRequestIdRef.current !== capturedReqId) return prev;
+            return prev.map((item, i) => ({
+              ...item,
+              romanizedText: romResults[i]?.romanizedText || item.romanizedText,
+              romanizedWords: romResults[i]?.romanizedWords || item.romanizedWords,
+            }));
+          });
+        } else if (api.romanizeLyrics) {
+          const combinedText = lyricsData.map((p) => p.text || '').join('\n');
+          const romText = await api.romanizeLyrics(combinedText, lang);
+          if (cancelled || !romText || lyricsRequestIdRef.current !== capturedReqId) return;
+          completed = true;
+          const romLines = romText.split('\n');
+          setLyricsData((prev) => {
+            if (!prev || lyricsRequestIdRef.current !== capturedReqId) return prev;
+            return prev.map((item, i) => ({
+              ...item,
+              romanizedText: romLines[i] ? romLines[i].trim() : item.romanizedText,
+            }));
+          });
+        }
+      } catch (e) {
+        console.error('Romanization failed', e);
+        if (romanizedReqIdRef.current === capturedReqId) {
+          romanizedReqIdRef.current = -1;
+        }
+      }
+    }, 80);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (!completed && romanizedReqIdRef.current === capturedReqId) {
+        romanizedReqIdRef.current = -1;
+      }
+    };
+  }, [showRomanized, lyricsData, settings?.performance?.disableAutoRomanization]);
 
   // ─── Lyrics Translation Effect ───────────────────────────────
   const handleChangeLyricsTargetLang = useCallback((lang: string) => {
@@ -3758,10 +4201,16 @@ function App() {
     if (!list || list.length === 0) return;
 
     if (isGuest && activePartyId) {
-      for (const song of list) {
-        await (window as any).electronAPI.sendQueueRequest(activePartyId, discordUser?.id, discordUser?.global_name || discordUser?.username, song);
-      }
-      showToast(`Berhasil meminta Host untuk menambahkan ${list.length} lagu ke antrean!`, 'success');
+      const chosenRaw = list[startIndex] || list[0];
+      if (!chosenRaw) return;
+      const chosen = formatTrackLikeSpotify(chosenRaw);
+      await (window as any).electronAPI.sendQueueRequest(
+        activePartyId,
+        discordUser?.id,
+        discordUser?.global_name || discordUser?.username,
+        chosen
+      );
+      showToast(`Berhasil meminta Host untuk menambahkan "${chosen.title}" ke antrean!`, 'success');
       return;
     }
 
@@ -3852,7 +4301,9 @@ function App() {
       const effectiveProgress = progress - lyricsOffset;
       const getText = (l: any) => !l ? '' : (l.isInstrumental ? '• • •' : (showRomanized && l.romanizedText ? l.romanizedText : l.text));
       const transText = showLyricTranslation && translatedLyrics?.[idx] ? translatedLyrics[idx] : '';
-      const hasRealWords = Boolean(line.words && line.words.length > 0 && !(showRomanized && line.romanizedText));
+      const isRomanizedActive = Boolean(showRomanized && line.romanizedText);
+      const activeWords = isRomanizedActive ? line.romanizedWords : line.words;
+      const hasRealWords = Boolean(activeWords && activeWords.length > 0);
       api.syncLyricsOverlay({
         activeText: getText(line) || `${currentSong.title} — ${currentSong.artist}`,
         nextText: getText(nextLine),
@@ -3864,7 +4315,7 @@ function App() {
         lineStartTime: line.time,
         lineEndTime: nextLineTime,
         currentTime: effectiveProgress,
-        enhancedWords: hasRealWords ? line.words : undefined,
+        enhancedWords: hasRealWords ? activeWords : undefined,
       });
     } else {
       api.syncLyricsOverlay({
@@ -3879,6 +4330,13 @@ function App() {
     }
   }, [isLyricsOverlayOpen, currentSong?.id, activeOverlayLyricIdx, lyricsData, showRomanized, showLyricTranslation, translatedLyrics, isPlaying, plainLyrics, duration, lyricsOffset]);
 
+  const onHostSeekRef = useRef<(() => void) | null>(null);
+  onHostSeekRef.current = () => {
+    if (!isGuestPartyRef.current && discordUserRef.current && activePartyIdRef.current === discordUserRef.current.id) {
+      syncPresenceRef.current?.();
+    }
+  };
+
   useMediaSession({
     currentSong,
     isPlaying,
@@ -3890,6 +4348,8 @@ function App() {
     togglePlayRef,
     handlePrevRef,
     handleNextRef,
+    isGuestRef: isGuestPartyRef,
+    onHostSeekRef,
   });
 
   const autoplayFetchingRef = useRef<string | null>(null);
@@ -4011,9 +4471,12 @@ function App() {
     if (isGuest && activePartyId && !isAutomatic) return;
 
     const isPartyGuest = isGuest && !!activePartyId;
+    const hostLoopMode = isPartyGuest
+      ? onlineUsersRef.current.find((u: any) => u.discordId === activePartyId)?.currentSong?.loopMode
+      : undefined;
 
-    // Mode: Loop 1 Lagu (Ulangi lagu ini terus-menerus) — dinonaktifkan untuk Guest agar mengikuti Host
-    if (!isPartyGuest && isAutomatic && loopMode === 'one') {
+    // Mode: Loop 1 Lagu (Ulangi lagu ini terus-menerus) — untuk Guest, ikut loopMode Host!
+    if (isAutomatic && ((!isPartyGuest && loopMode === 'one') || (isPartyGuest && hostLoopMode === 'one'))) {
       if (audioRef.current) {
         audioRef.current.currentTime = 0;
         audioRef.current.play().catch(() => { });
@@ -4037,7 +4500,7 @@ function App() {
       if (isGuest) {
         (window as any).lastGuestAdvance = Date.now();
       }
-      if (loopMode === 'all') {
+      if ((!isPartyGuest && loopMode === 'all') || (isPartyGuest && hostLoopMode === 'all')) {
         // Loop Playlist: kembali ke lagu pertama di antrean
         setCurrentIndex(0);
         executePlay(queue[0]);
@@ -4060,6 +4523,7 @@ function App() {
   };
 
   const toggleLoopMode = () => {
+    if (isGuest && activePartyId) return;
     if (loopMode === 'off') setLoopMode('all');
     else if (loopMode === 'all') setLoopMode('one');
     else setLoopMode('off');
@@ -4092,7 +4556,13 @@ function App() {
   const handleContextMenu = (e: React.MouseEvent, song: any) => {
     e.preventDefault();
     setPlaylistContextMenu(null);
-    setContextMenu({ x: e.clientX, y: e.clientY, song });
+    setContextMenu({ x: e.clientX, y: e.clientY, song, mode: 'default' });
+  };
+
+  const handleQueueContextMenu = (e: React.MouseEvent, song: any, queueIndex: number) => {
+    e.preventDefault();
+    setPlaylistContextMenu(null);
+    setContextMenu({ x: e.clientX, y: e.clientY, song, mode: 'queue', queueIndex });
   };
 
   const handlePrev = () => {
@@ -4169,6 +4639,7 @@ function App() {
   };
 
   const toggleShuffle = () => {
+    if (isGuest && activePartyId) return;
     if (!isShuffled) {
       if (queue.length > 0) {
         const played = queue.slice(0, currentIndex);
@@ -4194,7 +4665,11 @@ function App() {
   };
 
   const jumpToLyric = (time: number) => {
+    if (isGuest && activePartyId) return;
     if (audioRef.current) audioRef.current.currentTime = time + lyricsOffset;
+    if (discordUser && activePartyId === discordUser.id) {
+      syncPresenceRef.current?.();
+    }
   };
 
   const goHome = () => { navigate('home'); setSearchQuery(''); setSearchResults([]); };
@@ -4206,8 +4681,15 @@ function App() {
     podcastId?: string,
     feedUrlParam?: string
   ) => {
+    const myFetchId = ++artistFetchIdRef.current;
+    albumFetchIdRef.current++;
     setIsArtistLoading(true);
     setArtistSongs([]);
+    setArtistAlbums([]);
+    setArtistOfficialInfo(null);
+    setSelectedArtistAlbum(null);
+    setSelectedAlbumTracks([]);
+    setIsAlbumTracksLoading(false);
     try {
       let queries: string[] = [];
 
@@ -4384,16 +4866,105 @@ function App() {
       // ============================================================
       // MUSIC PATH: iTunes + YouTube Music (merged for best coverage)
       // ============================================================
+      const fetchItunesJson = async (url: string) => {
+        const raw = (window as any).electronAPI?.fetchUrl
+          ? await (window as any).electronAPI.fetchUrl(url)
+          : await (await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`)).json();
+        return typeof raw === 'string' ? JSON.parse(raw) : raw;
+      };
+
+      const preferredCountry =
+        settingsRef.current?.searchCountry && settingsRef.current.searchCountry !== 'auto'
+          ? String(settingsRef.current.searchCountry).toUpperCase()
+          : 'ID';
+
+      // Fetch official YouTube Music artist avatar & monthly audience in parallel
+      fetchOfficialArtistInfo(artist).then((info) => {
+        if (artistFetchIdRef.current === myFetchId && info) {
+          setArtistOfficialInfo(info);
+        }
+      }).catch(() => { });
+
+      // Fetch official Artist Albums & EPs in parallel (non-blocking)
+      (async () => {
+        try {
+          const countryList = preferredCountry === 'US' ? ['US'] : [preferredCountry, 'US'];
+          const albumResponses = await Promise.all(
+            countryList.map((c) =>
+              fetchItunesJson(
+                `https://itunes.apple.com/search?term=${encodeURIComponent(artist)}&entity=album&country=${c}&limit=25`
+              ).catch(() => null)
+            )
+          );
+          if (artistFetchIdRef.current !== myFetchId) return;
+
+          const seenAlbums = new Map<string, any>();
+          for (const resp of albumResponses) {
+            if (!resp?.results || !Array.isArray(resp.results)) continue;
+            for (const a of resp.results) {
+              if (!a.collectionId || !a.collectionName || !a.artistName) continue;
+              if (doesArtistMatch(a.artistName, artist) === 'none') continue;
+              if (isUnwantedTrackVariant(a.collectionName, a.artistName)) continue;
+
+              const cleanAlbumName = String(a.collectionName).trim();
+              const normKey = cleanAlbumName.toLowerCase().replace(/\s*-\s*(single|ep)$/i, '').trim();
+              const existing = seenAlbums.get(normKey);
+              const trackCount = Number(a.trackCount || 0);
+              const isFullAlbum = trackCount >= 2 && !/\s*-\s*single$/i.test(cleanAlbumName);
+              const year = a.releaseDate ? String(a.releaseDate).slice(0, 4) : '';
+              const cover = (a.artworkUrl600 || a.artworkUrl160 || a.artworkUrl100 || a.artworkUrl60 || '')
+                .replace('100x100bb.jpg', '600x600bb.jpg')
+                .replace('100x100bb.png', '600x600bb.png')
+                .replace('160x160bb.jpg', '600x600bb.jpg');
+
+              // Prefer the entry with more tracks (e.g. full album over single with same name)
+              if (!existing || trackCount > existing.trackCount) {
+                seenAlbums.set(normKey, {
+                  id: String(a.collectionId),
+                  name: cleanAlbumName,
+                  artist: a.artistName,
+                  cover,
+                  year,
+                  trackCount,
+                  isFullAlbum,
+                  releaseTs: a.releaseDate ? new Date(a.releaseDate).getTime() : 0,
+                });
+              }
+            }
+          }
+
+          const sortedAlbums = Array.from(seenAlbums.values())
+            .sort((a, b) => {
+              if (a.isFullAlbum !== b.isFullAlbum) return a.isFullAlbum ? -1 : 1;
+              return (b.releaseTs || 0) - (a.releaseTs || 0);
+            })
+            .slice(0, 20);
+
+          if (artistFetchIdRef.current === myFetchId) {
+            setArtistAlbums(sortedAlbums);
+          }
+        } catch (albErr) {
+          console.warn('Artist albums fetch failed:', albErr);
+        }
+      })();
+
       let itunesInitialSongs: any[] = [];
       try {
-        const targetUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(artist)}&entity=song&limit=100`;
-        const itunesData = (window as any).electronAPI
-          ? await (window as any).electronAPI.fetchUrl(targetUrl)
-          : await (await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`)).json();
+        const primaryUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(artist)}&entity=song&country=${preferredCountry}&limit=100`;
+        let itunesData = await fetchItunesJson(primaryUrl).catch(() => null);
+        if ((!itunesData?.results || itunesData.results.length === 0) && preferredCountry !== 'US') {
+          itunesData = await fetchItunesJson(
+            `https://itunes.apple.com/search?term=${encodeURIComponent(artist)}&entity=song&country=US&limit=100`
+          ).catch(() => null);
+        }
 
-        if (itunesData.results && itunesData.results.length > 0) {
+        if (itunesData?.results && itunesData.results.length > 0) {
           let tracks = itunesData.results;
-          tracks = tracks.filter((t: any) => t.artistName && t.artistName.toLowerCase().includes(artist.toLowerCase()) && !isUnwantedTrackVariant(t.trackName, t.artistName));
+          tracks = tracks.filter((t: any) =>
+            t.artistName &&
+            doesArtistMatch(t.artistName, artist) !== 'none' &&
+            !isUnwantedTrackVariant(t.trackName, t.artistName)
+          );
 
           if (filter === 'newest') {
             tracks.sort((a: any, b: any) => new Date(b.releaseDate).getTime() - new Date(a.releaseDate).getTime());
@@ -4410,9 +4981,12 @@ function App() {
             id: null,
             title: t.trackName,
             artist: t.artistName,
+            album: t.collectionName || '',
+            collectionId: t.collectionId ? String(t.collectionId) : undefined,
+            releaseDate: t.releaseDate || '',
             thumbnail: (t.artworkUrl600 || t.artworkUrl160 || t.artworkUrl100 || t.artworkUrl60 || '').replace('100x100bb.jpg', '500x500bb.jpg').replace('100x100bb.png', '500x500bb.png').replace('160x160bb.jpg', '600x600bb.jpg'),
             duration: (t.trackTimeMillis && t.trackTimeMillis > 0) ? Math.floor(t.trackTimeMillis / 1000) : 0,
-            originalQuery: `${t.artistName} ${t.trackName} official audio`,
+            originalQuery: `${t.artistName} ${t.trackName}`,
             isPodcast: false,
             _fromItunes: true
           }));
@@ -4420,25 +4994,28 @@ function App() {
       } catch (err) {
         console.error('iTunes API error', err);
       }
+      if (artistFetchIdRef.current !== myFetchId) return;
 
       // ── Always also fetch YouTube Music to supplement ──
       // This is critical for artists with few or no iTunes results (e.g. Kerispatih)
       let ytSupplement: any[] = [];
       const ytSeenTitles = new Set<string>();
       try {
-        // "- Topic" targets YouTube Music auto-generated channels (clean studio audio)
+        // Clean artist query + "- Topic" targets YouTube Music official studio channels
         const ytMusicQueries = filter === 'popular'
-          ? [`${artist} - Topic`, `${artist} official audio`, `${artist} audio`]
-          : [`${artist} - Topic`, `${artist} official audio`, `${artist} terbaru`];
+          ? [artist, `${artist} - Topic`]
+          : [artist, `${artist} - Topic`, `${artist} terbaru`];
 
         for (const ytQuery of ytMusicQueries) {
           const ytRes = await fetch(`${API_BASE_URL}/api/search?q=${encodeURIComponent(ytQuery)}`);
           const ytData = await ytRes.json();
           if (ytData.results && ytData.results.length > 0) {
             let candidates = ytData.results.filter((item: any) => item.duration >= 50 && item.duration <= 720);
-            candidates = rankAudioResults(candidates, artist);
+            candidates = rankAudioResults(candidates, '', 0, artist);
             const studioCandidates = candidates.filter((item: any) => !isUnwantedTrackVariant(item.title, item.artist));
-            const pool = (studioCandidates.length > 0 ? studioCandidates : candidates).slice(0, 20);
+            const exactArtistStudio = studioCandidates.filter((item: any) => doesArtistMatch(item.artist, artist) !== 'none');
+            // Strictly keep official artist tracks when available so cover/unrelated artists never leak into Artist Page
+            const pool = (exactArtistStudio.length > 0 ? exactArtistStudio : (itunesInitialSongs.length === 0 ? studioCandidates : [])).slice(0, 20);
             for (const item of pool) {
               const formatted = formatTrackLikeSpotify(item, artist);
               if (!formatted || !formatted.title) continue;
@@ -4476,18 +5053,23 @@ function App() {
         // Background YouTube ID mapping for iTunes-only songs (those without an id yet)
         (async () => {
           for (let idx = 0; idx < mergedSongs.length; idx++) {
+            if (artistFetchIdRef.current !== myFetchId) return;
             const song = mergedSongs[idx];
             if (song.id) continue; // Already has YouTube ID (from YouTube supplement or prior mapping)
-            const url = `${API_BASE_URL}/api/search?q=${encodeURIComponent(song.originalQuery)}`;
+            const cleanQuery = buildSmartSearchQuery(song.originalQuery || `${song.artist || artist} ${song.title || ''}`);
+            const url = `${API_BASE_URL}/api/search?q=${encodeURIComponent(cleanQuery)}`;
             try {
               const data = (window as any).electronAPI
                 ? await (window as any).electronAPI.fetchUrl(url)
                 : await (await fetch(url)).json();
+              if (artistFetchIdRef.current !== myFetchId) return;
               if (data && data.results && data.results.length > 0) {
-                let candidates = data.results.filter((item: any) => item.duration >= 50 && item.duration <= 720);
-                candidates = rankAudioResults(candidates, song.title || '', song.duration || 0);
-                const studioCandidates = candidates.filter((item: any) => !isUnwantedTrackVariant(item.title, item.artist));
-                const validYt = studioCandidates[0] || candidates[0] || data.results.find((item: any) => item.duration >= 60 && item.duration <= 480);
+                const validYt = pickBestOfficialAudioMatch(
+                  data.results,
+                  song.title || '',
+                  song.artist || artist,
+                  song.duration || 0
+                );
                 if (validYt) {
                   setArtistSongs(prev => {
                     const next = [...prev];
@@ -4509,17 +5091,18 @@ function App() {
       if (queries.length === 0) {
         try {
           const ytMusicQuery = filter === 'popular'
-            ? `${artist} official audio`
-            : `${artist} new song official audio`;
+            ? artist
+            : `${artist} new song`;
           const ytRes = await fetch(`${API_BASE_URL}/api/search?q=${encodeURIComponent(ytMusicQuery)}`);
           const ytData = await ytRes.json();
           if (ytData.results && ytData.results.length > 0) {
             let ytCandidates = ytData.results.filter((item: any) =>
               item.duration >= 50 && item.duration <= 720
             );
-            ytCandidates = rankAudioResults(ytCandidates, artist);
+            ytCandidates = rankAudioResults(ytCandidates, '', 0, artist);
             const studioYt = ytCandidates.filter((item: any) => !isUnwantedTrackVariant(item.title, item.artist));
-            const finalYt = (studioYt.length > 0 ? studioYt : ytCandidates).slice(0, 15);
+            const exactYt = studioYt.filter((item: any) => doesArtistMatch(item.artist, artist) !== 'none');
+            const finalYt = (exactYt.length > 0 ? exactYt : (studioYt.length > 0 ? studioYt : ytCandidates)).slice(0, 15);
             if (finalYt.length > 0) {
               // Deduplicate by clean title
               const seenTitles = new Set<string>();
@@ -4608,6 +5191,310 @@ function App() {
 
   fetchArtistSongsRef.current = fetchArtistSongs;
 
+  const openArtistAlbum = useCallback(async (album: any) => {
+    if (!album || !album.id) return;
+    const myAlbumFetchId = ++albumFetchIdRef.current;
+    setSelectedArtistAlbum(album);
+    setSelectedAlbumTracks([]);
+    setIsAlbumTracksLoading(true);
+    try {
+      const fetchJson = async (url: string) => {
+        const raw = (window as any).electronAPI?.fetchUrl
+          ? await (window as any).electronAPI.fetchUrl(url)
+          : await (await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`)).json();
+        return typeof raw === 'string' ? JSON.parse(raw) : raw;
+      };
+      const preferredCountry =
+        settingsRef.current?.searchCountry && settingsRef.current.searchCountry !== 'auto'
+          ? String(settingsRef.current.searchCountry).toUpperCase()
+          : 'ID';
+      let lookupData = await fetchJson(
+        `https://itunes.apple.com/lookup?id=${encodeURIComponent(album.id)}&entity=song&country=${preferredCountry}`
+      ).catch(() => null);
+      if ((!lookupData?.results || lookupData.results.length <= 1) && preferredCountry !== 'US') {
+        lookupData = await fetchJson(
+          `https://itunes.apple.com/lookup?id=${encodeURIComponent(album.id)}&entity=song&country=US`
+        ).catch(() => null);
+      }
+      if (albumFetchIdRef.current !== myAlbumFetchId) return;
+
+      const tracks = (lookupData?.results || [])
+        .filter((r: any) => r.wrapperType === 'track' && r.trackName)
+        .sort((a: any, b: any) => ((a.discNumber || 1) - (b.discNumber || 1)) || ((a.trackNumber || 0) - (b.trackNumber || 0)))
+        .map((t: any) => ({
+          id: null,
+          title: t.trackName,
+          artist: t.artistName || album.artist || activeArtist || '',
+          album: t.collectionName || album.name || '',
+          collectionId: String(album.id),
+          trackNumber: t.trackNumber || 0,
+          thumbnail: (t.artworkUrl600 || t.artworkUrl160 || t.artworkUrl100 || album.cover || '')
+            .replace('100x100bb.jpg', '500x500bb.jpg')
+            .replace('100x100bb.png', '500x500bb.png')
+            .replace('160x160bb.jpg', '600x600bb.jpg'),
+          duration: (t.trackTimeMillis && t.trackTimeMillis > 0) ? Math.floor(t.trackTimeMillis / 1000) : 0,
+          originalQuery: `${t.artistName || album.artist || activeArtist || ''} ${t.trackName}`,
+          isPodcast: false,
+          _fromItunes: true,
+        }));
+
+      setSelectedAlbumTracks(tracks);
+      setIsAlbumTracksLoading(false);
+
+      // Gentle background YouTube ID resolution for album tracks
+      (async () => {
+        for (let idx = 0; idx < tracks.length; idx++) {
+          if (albumFetchIdRef.current !== myAlbumFetchId) return;
+          const song = tracks[idx];
+          const cleanQ = buildSmartSearchQuery(song.originalQuery);
+          const url = `${API_BASE_URL}/api/search?q=${encodeURIComponent(cleanQ)}`;
+          try {
+            const data = (window as any).electronAPI
+              ? await (window as any).electronAPI.fetchUrl(url)
+              : await (await fetch(url)).json();
+            if (albumFetchIdRef.current !== myAlbumFetchId) return;
+            if (data?.results && data.results.length > 0) {
+              const validYt = pickBestOfficialAudioMatch(
+                data.results,
+                song.title,
+                song.artist,
+                song.duration || 0
+              );
+              if (validYt) {
+                setSelectedAlbumTracks((prev) => {
+                  const next = [...prev];
+                  if (next[idx] && next[idx].title === song.title) {
+                    next[idx] = { ...next[idx], id: validYt.id, duration: validYt.duration || next[idx].duration };
+                  }
+                  return next;
+                });
+              }
+            }
+          } catch { }
+          await new Promise((r) => setTimeout(r, 300));
+        }
+      })();
+    } catch (err) {
+      console.error('Failed to load album tracks:', err);
+      if (albumFetchIdRef.current === myAlbumFetchId) {
+        setIsAlbumTracksLoading(false);
+      }
+    }
+  }, [activeArtist]);
+
+  const closeArtistAlbum = useCallback(() => {
+    albumFetchIdRef.current++;
+    setSelectedArtistAlbum(null);
+    setSelectedAlbumTracks([]);
+    setIsAlbumTracksLoading(false);
+  }, []);
+
+  // Resolve any unmapped YouTube IDs in an album tracklist in fast parallel batches of 4
+  const resolveAlbumTrackIds = useCallback(async (tracks: any[]): Promise<any[]> => {
+    const cloned = tracks.map((tr) => ({ ...tr }));
+    const concurrency = 4;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < cloned.length) {
+        const idx = cursor++;
+        const song = cloned[idx];
+        if (!song || song.id) continue;
+        const cleanQ = buildSmartSearchQuery(song.originalQuery || `${song.artist || ''} ${song.title || ''}`);
+        const url = `${API_BASE_URL}/api/search?q=${encodeURIComponent(cleanQ)}`;
+        try {
+          const raw = (window as any).electronAPI?.fetchUrl
+            ? await (window as any).electronAPI.fetchUrl(url)
+            : await (await fetch(url)).json();
+          const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          if (data?.results && data.results.length > 0) {
+            const validYt = pickBestOfficialAudioMatch(
+              data.results,
+              song.title || '',
+              song.artist || '',
+              song.duration || 0
+            );
+            if (validYt?.id) {
+              cloned[idx] = { ...song, id: validYt.id, duration: validYt.duration || song.duration || 0 };
+            }
+          }
+        } catch { }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, cloned.length) }, () => worker()));
+    return cloned;
+  }, []);
+
+  const saveAlbumAsPlaylist = useCallback(async (album: any, tracks: any[]): Promise<boolean> => {
+    if (!album || !Array.isArray(tracks) || tracks.length === 0) return false;
+    const resolvedTracks = await resolveAlbumTrackIds(tracks);
+    // Sync resolved IDs back into current album view if still open
+    setSelectedAlbumTracks((prev) =>
+      prev.length === resolvedTracks.length
+        ? prev.map((p, idx) => (p.title === resolvedTracks[idx]?.title && resolvedTracks[idx]?.id ? { ...p, id: resolvedTracks[idx].id, duration: resolvedTracks[idx].duration || p.duration } : p))
+        : prev
+    );
+
+    const newPl: Playlist = {
+      id: Date.now().toString(),
+      name: String(album.name || 'Album').trim(),
+      avatar: album.cover || resolvedTracks[0]?.thumbnail || undefined,
+      songs: resolvedTracks.map((s) => augmentSongWithUser(s)),
+      createdAt: Date.now(),
+      discordId: discordUserRef.current?.id || '',
+    };
+
+    if ((window as any).electronAPI?.savePlaylist) {
+      await (window as any).electronAPI.savePlaylist(newPl);
+    }
+    setPlaylists((prev) => [newPl, ...prev]);
+    const msg = (t('albumSavedAsPlaylist') || 'Album "{album}" saved as playlist ({count} tracks)!')
+      .replace('{album}', newPl.name)
+      .replace('{count}', String(newPl.songs.length));
+    showToast(msg, 'playlist');
+    return true;
+  }, [resolveAlbumTrackIds]);
+
+  const addAlbumToExistingPlaylist = useCallback(async (playlistId: string, album: any, tracks: any[]): Promise<boolean> => {
+    const targetPl = playlists.find((p) => p.id === playlistId);
+    if (!targetPl || !album || !Array.isArray(tracks) || tracks.length === 0) return false;
+
+    const resolvedTracks = await resolveAlbumTrackIds(tracks);
+    const freshSongs = resolvedTracks.filter((song) => {
+      const exists = targetPl.songs.some(
+        (s: any) => (song.id && s.id === song.id) || (s.title === song.title && s.artist === song.artist)
+      );
+      return !exists;
+    });
+
+    if (freshSongs.length === 0) {
+      showToast(t('albumAllAlreadyInPlaylist') || 'All tracks from this album are already in that playlist.', 'error');
+      return false;
+    }
+
+    const updated: Playlist = {
+      ...targetPl,
+      songs: [...targetPl.songs, ...freshSongs.map((s) => augmentSongWithUser(s))],
+    };
+
+    if ((window as any).electronAPI?.savePlaylist) {
+      await (window as any).electronAPI.savePlaylist(updated);
+    }
+    setPlaylists((prev) => prev.map((p) => (p.id === playlistId ? updated : p)));
+    const msg = (t('albumAddedToPlaylist') || '{count} tracks from "{album}" added to "{playlist}"!')
+      .replace('{count}', String(freshSongs.length))
+      .replace('{album}', album.name || 'Album')
+      .replace('{playlist}', targetPl.name);
+    showToast(msg, 'playlist');
+    return true;
+  }, [playlists, resolveAlbumTrackIds]);
+
+  const downloadArtistAlbum = useCallback(async (album: any, tracks: any[]): Promise<boolean> => {
+    if (!album || !Array.isArray(tracks) || tracks.length === 0) return false;
+    const api = (window as any).electronAPI;
+    if (!api?.cacheAudio) return false;
+
+    const resolvedTracks = await resolveAlbumTrackIds(tracks);
+    const toDownload = resolvedTracks.filter((s) => s?.id && !downloadedSongs.some((ds) => ds.id === s.id));
+    if (toDownload.length === 0) {
+      showToast(t('availableOffline') || 'Available offline', 'success');
+      return true;
+    }
+
+    showToast(
+      (t('albumDownloadStarted') || 'Downloading {count} tracks from "{album}"...')
+        .replace('{count}', String(toDownload.length))
+        .replace('{album}', album.name || 'Album'),
+      'music'
+    );
+
+    for (const song of toDownload) {
+      let streamUrl = `${API_BASE_URL}/api/stream?id=${song.id}`;
+      if (settingsRef.current?.audioQuality && settingsRef.current.audioQuality !== 'auto') {
+        streamUrl += `&quality=${settingsRef.current.audioQuality}`;
+      }
+      api.cacheAudio(song, streamUrl);
+    }
+    return true;
+  }, [resolveAlbumTrackIds, downloadedSongs]);
+
+  const searchArtistSpecificTracks = useCallback(async (artist: string, query: string): Promise<any[]> => {
+    const cleanQ = (query || '').trim();
+    if (!artist || cleanQ.length < 2) return [];
+    const wantsVariant =
+      userExplicitlyWantsAcoustic(cleanQ) ||
+      userExplicitlyWantsRemix(cleanQ) ||
+      userExplicitlyWantsLive(cleanQ);
+
+    const fetchJson = async (url: string) => {
+      const raw = (window as any).electronAPI?.fetchUrl
+        ? await (window as any).electronAPI.fetchUrl(url)
+        : await (await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`)).json();
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    };
+
+    const preferredCountry =
+      settingsRef.current?.searchCountry && settingsRef.current.searchCountry !== 'auto'
+        ? String(settingsRef.current.searchCountry).toUpperCase()
+        : 'ID';
+
+    const combinedQuery = `${artist} ${cleanQ}`;
+    const [itunesRes, ytmRes] = await Promise.all([
+      fetchJson(
+        `https://itunes.apple.com/search?term=${encodeURIComponent(combinedQuery)}&entity=song&country=${preferredCountry}&limit=20`
+      ).catch(() => null),
+      fetch(`${API_BASE_URL}/api/search?q=${encodeURIComponent(combinedQuery)}&limit=15`)
+        .then((r) => r.json())
+        .catch(() => null),
+    ]);
+
+    const seen = new Set<string>();
+    const results: any[] = [];
+
+    // 1. iTunes tracks strictly by this artist
+    for (const t of itunesRes?.results || []) {
+      if (!t.trackName || !t.artistName) continue;
+      if (doesArtistMatch(t.artistName, artist) === 'none') continue;
+      if (!wantsVariant && isUnwantedTrackVariant(t.trackName, t.artistName)) continue;
+      const key = cleanBaseSongTitle(t.trackName);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      results.push({
+        id: null,
+        title: t.trackName,
+        artist: t.artistName,
+        album: t.collectionName || '',
+        collectionId: t.collectionId ? String(t.collectionId) : undefined,
+        thumbnail: (t.artworkUrl600 || t.artworkUrl160 || t.artworkUrl100 || t.artworkUrl60 || '')
+          .replace('100x100bb.jpg', '500x500bb.jpg')
+          .replace('100x100bb.png', '500x500bb.png')
+          .replace('160x160bb.jpg', '600x600bb.jpg'),
+        duration: (t.trackTimeMillis && t.trackTimeMillis > 0) ? Math.floor(t.trackTimeMillis / 1000) : 0,
+        originalQuery: `${t.artistName} ${t.trackName}`,
+        isPodcast: false,
+      });
+    }
+
+    // 2. Supplement with YouTube Music songs strictly by this artist
+    const ytmCandidates = rankAudioResults(
+      (ytmRes?.results || []).filter((r: any) => r && r.id && r.duration >= 50 && r.duration <= 720),
+      cleanQ,
+      0,
+      artist
+    );
+    for (const item of ytmCandidates) {
+      if (doesArtistMatch(item.artist, artist) === 'none') continue;
+      if (!wantsVariant && isUnwantedTrackVariant(item.title, item.artist)) continue;
+      const formatted = formatTrackLikeSpotify(item, artist);
+      if (!formatted?.title) continue;
+      const key = cleanBaseSongTitle(formatted.title);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      results.push(formatted);
+    }
+
+    return results.slice(0, 20);
+  }, []);
+
   // ─── Global Keyboard Shortcuts ───
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -4626,6 +5513,18 @@ function App() {
         activeEl.classList?.contains('search-input') ||
         activeEl.classList?.contains('chat-input')
       );
+
+      // Secret Admin / QA Panel Shortcut (Ctrl+Shift+A) — only active for verified QA admins
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'a' || e.key === 'A')) {
+        if (isLyricsQaAdminRef.current) {
+          e.preventDefault();
+          setActivePage((prev) => {
+            if (prev === 'qa-review') return 'home';
+            return 'qa-review';
+          });
+        }
+        return;
+      }
 
       // Command Palette (Ctrl+K or Cmd+K) — works everywhere
       if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
@@ -4679,9 +5578,10 @@ function App() {
         e.preventDefault();
         if (e.ctrlKey || e.metaKey || e.shiftKey) {
           handleNextRef.current?.();
-        } else if (audioRef.current) {
+        } else if (!isGuestPartyRef.current && audioRef.current) {
           audioRef.current.currentTime = Math.min(audioRef.current.duration || 0, audioRef.current.currentTime + 5);
           setProgress(audioRef.current.currentTime);
+          onHostSeekRef.current?.();
         }
         return;
       }
@@ -4690,9 +5590,10 @@ function App() {
         e.preventDefault();
         if (e.ctrlKey || e.metaKey || e.shiftKey) {
           handlePrevRef.current?.();
-        } else if (audioRef.current) {
+        } else if (!isGuestPartyRef.current && audioRef.current) {
           audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
           setProgress(audioRef.current.currentTime);
+          onHostSeekRef.current?.();
         }
         return;
       }
@@ -4772,6 +5673,7 @@ function App() {
       toggleLike={toggleLike}
       isLiked={isLiked}
       setAddToPlaylistSong={setAddToPlaylistSong}
+      handleContextMenu={handleContextMenu}
       showToast={showToast}
       t={t}
     />
@@ -4996,6 +5898,8 @@ function App() {
       cacheSize={cacheSize}
       handleChangeCacheDir={handleChangeCacheDir}
       handleClearCache={handleClearCache}
+      profileCacheRef={profileCacheRef}
+      onApplyPerformanceConfig={handleApplyPerformanceConfig}
       showToast={showToast}
       t={t}
     />
@@ -5008,6 +5912,7 @@ function App() {
       cacheSize={cacheSize}
       currentSong={currentSong}
       startPlayingFromList={startPlayingFromList}
+      handleContextMenu={handleContextMenu}
       setDraggedGlobalSong={setDraggedGlobalSong}
       formatTime={formatTime}
       toggleLike={toggleLike}
@@ -5019,7 +5924,19 @@ function App() {
   const renderArtistPage = () => (
     <ArtistPage
       activeArtist={activeArtist}
+      artistOfficialInfo={artistOfficialInfo}
       artistSongs={artistSongs}
+      artistAlbums={artistAlbums}
+      selectedArtistAlbum={selectedArtistAlbum}
+      selectedAlbumTracks={selectedAlbumTracks}
+      isAlbumTracksLoading={isAlbumTracksLoading}
+      openArtistAlbum={openArtistAlbum}
+      closeArtistAlbum={closeArtistAlbum}
+      onSearchArtistTracks={searchArtistSpecificTracks}
+      playlists={playlists}
+      onSaveAlbumAsPlaylist={saveAlbumAsPlaylist}
+      onAddAlbumToPlaylist={addAlbumToExistingPlaylist}
+      onDownloadAlbum={downloadArtistAlbum}
       artistFilter={artistFilter}
       setArtistFilter={setArtistFilter}
       isArtistLoading={isArtistLoading}
@@ -5137,178 +6054,14 @@ function App() {
     };
 
     return (
-      <div className="login-screen-v2">
-        {/* Dynamic Aurora Ambient Lighting */}
-        <div className="login-ambient-canvas">
-          <div className="aurora-orb aurora-orb-1" />
-          <div className="aurora-orb aurora-orb-2" />
-          <div className="aurora-orb aurora-orb-3" />
-          <div className="aurora-vinyl-grid" />
-          <div className="aurora-vignette" />
-        </div>
-
-        {/* Global Toast inside Login */}
-        {toastData && (
-          <div className={`toast-popup ${toastData.type === 'error' ? 'toast-error' : 'toast-success'}`} style={{ zIndex: 1000 }}>
-            {toastData.icon}
-            {toastData.msg}
-          </div>
-        )}
-
-        {/* Top Floating Navigation */}
-        <header className="login-topbar">
-          <div className="login-brand">
-            <img src="https://donpollobot.vercel.app/donpollo-icon.jpg" alt="Don Pollo" className="login-brand-logo" />
-            <span className="login-brand-title">Don Pollo Music</span>
-            <span className="login-version-pill">v1.4.0</span>
-          </div>
-
-          <div className="login-topbar-right">
-            {/* Minimalist Segmented Language Switcher */}
-            <div className="login-lang-switch">
-              {(['id', 'en', 'ja', 'ko'] as Language[]).map(lang => (
-                <button
-                  key={lang}
-                  className={`lang-btn ${language === lang ? 'active' : ''}`}
-                  onClick={() => setLanguage(lang)}
-                >
-                  {lang.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          </div>
-        </header>
-
-        {/* Main Content Showcase */}
-        <main className="login-main-stage">
-          <div className="login-stage-grid">
-
-            {/* Left Column: Visual Music Stage & Interactive Deck */}
-            <div className="login-stage-left">
-              <h1 className="stage-hero-heading">
-                Musik Tanpa Batas.<br />
-                <span className="stage-hero-sub">Kualitas Audio Terbaik.</span>
-              </h1>
-
-              <p className="stage-hero-lead">
-                {t('loginHeroSubtitle') || 'Rasakan pengalaman mendengarkan musik tanpa batas dengan antarmuka yang elegan, fitur sinkronisasi lirik real-time, dan kualitas audio terbaik.'}
-              </p>
-
-              {/* Realistic Turntable & Playing Deck Card */}
-              <div className="interactive-deck-showcase">
-                <div className="vinyl-assembly">
-                  {/* Spinning Vinyl Record */}
-                  <div className="vinyl-disc">
-                    <div className="vinyl-center-label">
-                      <img
-                        src="https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/b5/92/bb/b592bb72-52e3-e756-9b26-9f56d08f47ab/16UMGIM67864.rgb.jpg/600x600bb.jpg"
-                        alt="Starboy Vinyl Label"
-                        className="vinyl-label-art"
-                      />
-                      <div className="vinyl-spindle" />
-                    </div>
-                  </div>
-
-                  {/* Album Cover Card with Real Audio Visualizer */}
-                  <div className="deck-track-card">
-                    <div className="deck-cover-wrap">
-                      <img
-                        src="https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/b5/92/bb/b592bb72-52e3-e756-9b26-9f56d08f47ab/16UMGIM67864.rgb.jpg/600x600bb.jpg"
-                        alt="Album Art"
-                        className="deck-cover-img"
-                      />
-                      <div className="deck-play-badge">
-                        <Play size={12} fill="white" />
-                      </div>
-                    </div>
-
-                    <div className="deck-track-details">
-                      <div className="deck-track-header">
-                        <div>
-                          <div className="deck-track-name">Starboy</div>
-                          <div className="deck-artist-name">The Weeknd • Daft Punk</div>
-                        </div>
-                      </div>
-
-                      {/* Equalizer Visualizer Bars */}
-                      <div className="deck-equalizer">
-                        {[40, 75, 55, 90, 60, 85, 45, 100, 70, 50, 95, 65, 80, 55, 90, 40].map((h, i) => (
-                          <div
-                            key={i}
-                            className="eq-bar"
-                            style={{
-                              animationDuration: `${0.6 + (i % 5) * 0.15}s`,
-                              animationDelay: `${(i % 4) * 0.1}s`,
-                              maxHeight: `${h}%`
-                            }}
-                          />
-                        ))}
-                      </div>
-
-                      <div className="deck-track-footer">
-                        <span className="deck-karaoke-preview">
-                          <Mic2 size={12} /> "I'm tryna put you in the worst mood..."
-                        </span>
-                        <span className="deck-time">3:50</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Authentication Card */}
-            <div className="login-stage-right">
-              <div className="auth-gateway-card">
-                <div className="auth-card-header">
-                  <div className="auth-logo-badge">
-                    <img
-                      src="https://donpollobot.vercel.app/donpollo-icon.jpg"
-                      alt="Don Pollo Logo"
-                      className="auth-logo-img"
-                    />
-                  </div>
-                  <h2 className="auth-title">{t('loginWelcome')}</h2>
-                  <p className="auth-subtitle">{t('loginWelcomeDesc')}</p>
-                </div>
-
-                <div className="auth-card-body">
-                  {/* Primary Discord Button */}
-                  <button className="auth-btn-discord" onClick={loginWithDiscord}>
-                    <div className="auth-btn-shine" />
-                    <svg width="22" height="22" viewBox="0 0 127.14 96.36" fill="white" style={{ flexShrink: 0 }}>
-                      <path d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z" />
-                    </svg>
-                    <span>{t('loginBtn')}</span>
-                  </button>
-
-                  {/* Divider */}
-                  <div className="auth-divider">
-                    <span className="auth-divider-line" />
-                    <span className="auth-divider-text">atau</span>
-                    <span className="auth-divider-line" />
-                  </div>
-
-                  {/* Secondary Guest Button */}
-                  <button className="auth-btn-guest" onClick={continueAsGuest}>
-                    <Headphones size={17} />
-                    <span>Lanjutkan sebagai Tamu (Mode Offline)</span>
-                  </button>
-                </div>
-
-                {/* Footer security note */}
-                <div className="auth-card-footer">
-                  <div className="auth-security-badge">
-                    <Lock size={12} />
-                    <span>Autentikasi resmi aman melalui Discord OAuth2</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </main>
-      </div>
+      <LoginScreen
+        toastData={toastData}
+        language={language}
+        setLanguage={setLanguage}
+        loginWithDiscord={loginWithDiscord}
+        continueAsGuest={continueAsGuest}
+        t={t}
+      />
     );
   }
 
@@ -5316,788 +6069,88 @@ function App() {
 
   return (
     <div className={`app-layout theme-${settings.theme || 'default'}`} style={{ '--glass-bg': `url(${glassBgUrl})` } as any}>
-      {/* Toast Container */}
-      <div style={{ position: 'fixed', bottom: '110px', left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', gap: '12px', zIndex: 9999 }}>
-        {toastData && (
-          <div className={`toast-popup ${toastData.type === 'error' ? 'toast-error' : 'toast-success'}`} style={{ position: 'relative', top: 0, left: 0, transform: 'none' }}>
-            {toastData.icon}
-            {toastData.msg}
-          </div>
-        )}
-
-        {/* 
-        {Object.values(activeDownloads).map((active, i) => (
-          <div key={`dt-${i}`} className="toast-popup toast-success" style={{ position: 'relative', top: 0, left: 0, transform: 'none', flexDirection: 'column', alignItems: 'stretch' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <DownloadCloud size={16} />
-              <span>{t('toastDownloadStarted')} {active.songData?.title}...</span>
-            </div>
-            <div style={{ width: '100%', height: '4px', background: 'rgba(0,0,0,0.1)', borderRadius: '2px', overflow: 'hidden', marginTop: '8px' }}>
-              <div style={{ width: `${active.progress}%`, height: '100%', background: 'currentColor', transition: 'width 0.2s ease-out' }}></div>
-            </div>
-          </div>
-        ))}
-        */}
-      </div>
-
-      {/* Modal: Hapus Playlist */}
-      {playlistToDelete && (
-        <div className="modal-overlay" onClick={() => setPlaylistToDelete(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('confirmDeletePlaylist')}</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>{t('cannotUndo')}</p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setPlaylistToDelete(null)}>{t('cancel')}</button>
-              <button className="btn-primary" style={{ backgroundColor: '#ff5555', color: 'white' }} onClick={() => deletePlaylist(playlistToDelete)}>{t('delete')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Keyboard Shortcuts Cheat Sheet */}
-      <ShortcutsModal isOpen={showShortcutsModal} onClose={() => setShowShortcutsModal(false)} />
-
-
-      {/* Modal: Hapus Cache */}
-      {showClearCacheConfirm && (
-        <div className="modal-overlay" onClick={() => setShowClearCacheConfirm(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('clearAudioCache')}</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>{t('confirmClearCache')}</p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowClearCacheConfirm(false)}>{t('cancel')}</button>
-              <button className="btn-primary" style={{ backgroundColor: '#ff5555', color: 'white' }} onClick={confirmClearCacheAction}>{t('delete')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Logout Confirm */}
-      {showLogoutConfirm && (
-        <div className="modal-overlay" onClick={() => setShowLogoutConfirm(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('logout')}</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>{t('confirmLogout')}</p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowLogoutConfirm(false)}>{t('cancel')}</button>
-              <button className="btn-primary" style={{ backgroundColor: '#ff5555', color: 'white' }} onClick={confirmLogoutAction}>{t('logout')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Kick User Confirm */}
-      {userToKick && (
-        <div className="modal-overlay" onClick={() => setUserToKick(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('kickUser')}</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>
-              {t('confirmKick')} {userToKick.name}?
-            </p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setUserToKick(null)}>{t('cancel')}</button>
-              <button className="btn-primary" style={{ backgroundColor: '#ff5555', color: 'white' }} onClick={confirmKickAction}>{t('btnKick') || 'Yes, Kick'}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Clear Queue Confirm */}
-      {showClearQueueConfirm && (
-        <div className="modal-overlay" onClick={() => setShowClearQueueConfirm(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('confirmClearQueueTitle')}</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>{t('confirmClearQueueDesc')}</p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowClearQueueConfirm(false)}>{t('cancel')}</button>
-              <button className="btn-primary" style={{ backgroundColor: '#ff5555', color: 'white' }} onClick={confirmClearQueueAction}>{t('delete')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Clear History Confirm */}
-      {showClearHistoryConfirm && (
-        <div className="modal-overlay" onClick={() => setShowClearHistoryConfirm(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('clearHistory')}</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>{t('confirmClearHistory')}</p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowClearHistoryConfirm(false)}>{t('cancel')}</button>
-              <button className="btn-primary" style={{ backgroundColor: '#ff5555', color: 'white' }} onClick={() => {
-                setPlayHistory([]);
-                showToast(t('toastHistoryCleared') || 'History cleared!');
-                setShowClearHistoryConfirm(false);
-              }}>{t('delete')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Clear Playlists Confirm */}
-      {showClearPlaylistsConfirm && (
-        <div className="modal-overlay" onClick={() => setShowClearPlaylistsConfirm(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('deleteAllPlaylists')}</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>{t('confirmDeletePlaylists')}</p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowClearPlaylistsConfirm(false)}>{t('cancel')}</button>
-              <button className="btn-primary" style={{ backgroundColor: '#ff5555', color: 'white' }} onClick={() => {
-                setPlaylists([]);
-                showToast(t('toastHistoryCleared') || 'Playlists deleted!');
-                setShowClearPlaylistsConfirm(false);
-              }}>{t('delete')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Global Fake Loading Overlay */}
-      {isGlobalLoading && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)', zIndex: 9999,
-          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'
-        }}>
-          <div className="loading-state" style={{ background: 'var(--bg-card)', padding: '24px 32px', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0,0,0,0.5)' }}>
-            <Loader2 className="spin" size={40} color="var(--accent-primary)" />
-            <div style={{ marginTop: '12px', color: 'var(--text-primary)', fontWeight: 600 }}>{t('loadingPleaseWait')}</div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Remove Playlist Confirm */}
-      {playlistToRemove && (
-        <div className="modal-overlay" onClick={() => setPlaylistToRemove(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('removeFromLibrary')}</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>{t('confirmRemovePlaylist')}</p>
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setPlaylistToRemove(null)}>{t('cancel')}</button>
-              <button className="btn-primary" style={{ backgroundColor: '#ff5555', color: 'white' }} onClick={() => {
-                if ((window as any).electronAPI && discordUser) {
-                  (window as any).electronAPI.toggleSavePlaylist(discordUser.id, playlistToRemove).then((newSaved: string[]) => {
-                    if (newSaved) {
-                      setSavedPlaylists(newSaved);
-                      showToast(t('toastPlaylistRemoved'), 'success');
-                      if (activePlaylistId === playlistToRemove) setActivePage('home');
-                    }
-                    setPlaylistToRemove(null);
-                  });
-                }
-              }}>{t('removeFromLibrary')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Set Custom Status */}
-      {showStatusModal && (
-        <div className="modal-overlay" onClick={() => setShowStatusModal(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '420px', borderRadius: '16px', boxShadow: '0 16px 40px rgba(0, 0, 0, 0.5)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-              <MessageSquare size={22} color="var(--accent-primary)" />
-              <h3 className="modal-title" style={{ margin: 0 }}>{t('customStatusTitle')}</h3>
-            </div>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '18px', lineHeight: '1.4' }}>
-              {t('customStatusDesc')}
-            </p>
-
-            <div style={{ position: 'relative', marginBottom: '16px' }}>
-              <input
-                className="modal-input"
-                type="text"
-                maxLength={60}
-                placeholder={t('customStatusPlaceholder')}
-                value={customStatusInput}
-                onChange={e => setCustomStatusInput(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') handleSaveCustomStatus(customStatusInput, customStatusDuration);
-                }}
-                autoFocus
-                style={{
-                  paddingRight: '50px',
-                  margin: 0,
-                  height: '42px',
-                  fontSize: '14px',
-                  boxShadow: 'none',
-                  outline: 'none'
-                }}
-              />
-              <span style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', fontSize: '11px', color: 'var(--text-muted)' }}>
-                {customStatusInput.length}/60
-              </span>
-            </div>
-
-            {/* Template Durasi Status */}
-            <div style={{ marginBottom: '22px' }}>
-              <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Clock size={13} color="var(--text-secondary)" /> {t('customStatusDuration')}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
-                {[
-                  { label: t('customStatus1h'), hours: 1 },
-                  { label: t('customStatus5h'), hours: 5 },
-                  { label: t('customStatus12h'), hours: 12 },
-                  { label: t('customStatus24h'), hours: 24 }
-                ].map(opt => {
-                  const isSelected = customStatusDuration === opt.hours;
-                  return (
-                    <button
-                      key={opt.hours}
-                      type="button"
-                      onClick={() => setCustomStatusDuration(opt.hours)}
-                      style={{
-                        height: '34px',
-                        padding: '0',
-                        borderRadius: '8px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        border: isSelected ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                        background: isSelected ? 'var(--accent-primary)' : 'rgba(255, 255, 255, 0.04)',
-                        color: isSelected ? '#ffffff' : 'var(--text-secondary)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        boxShadow: 'none',
-                        outline: 'none',
-                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease'
-                      }}
-                      onMouseEnter={e => {
-                        if (customStatusDuration !== opt.hours) {
-                          e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
-                          e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.16)';
-                          e.currentTarget.style.color = '#ffffff';
-                        }
-                      }}
-                      onMouseLeave={e => {
-                        if (customStatusDuration !== opt.hours) {
-                          e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
-                          e.currentTarget.style.borderColor = 'var(--border-color)';
-                          e.currentTarget.style.color = 'var(--text-secondary)';
-                        }
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Uniform Action Buttons */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-              {myCustomStatus ? (
-                <button
-                  type="button"
-                  style={{
-                    height: '38px',
-                    padding: '0 16px',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    color: '#f23f43',
-                    background: 'rgba(237, 66, 69, 0.08)',
-                    border: '1px solid rgba(237, 66, 69, 0.25)',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: 'none',
-                    outline: 'none',
-                    transition: 'background-color 0.15s ease'
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(237, 66, 69, 0.18)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'rgba(237, 66, 69, 0.08)'}
-                  onClick={() => handleSaveCustomStatus('', customStatusDuration)}
-                >
-                  {t('customStatusClear')}
-                </button>
-              ) : <div />}
-              <div style={{ display: 'flex', gap: '10px', marginLeft: 'auto' }}>
-                <button
-                  type="button"
-                  style={{
-                    height: '38px',
-                    padding: '0 18px',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    color: 'var(--text-secondary)',
-                    background: 'transparent',
-                    border: '1px solid var(--border-color)',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: 'none',
-                    outline: 'none',
-                    transition: 'background-color 0.15s ease, color 0.15s ease'
-                  }}
-                  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)'; e.currentTarget.style.color = '#ffffff'; }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
-                  onClick={() => setShowStatusModal(false)}
-                >
-                  {t('cancel')}
-                </button>
-                <button
-                  type="button"
-                  style={{
-                    height: '38px',
-                    padding: '0 22px',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    color: '#ffffff',
-                    background: 'var(--accent-primary)',
-                    border: 'none',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: 'none',
-                    filter: 'none',
-                    outline: 'none',
-                    transition: 'background-color 0.15s ease'
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'var(--accent-hover)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'var(--accent-primary)'}
-                  onClick={() => handleSaveCustomStatus(customStatusInput, customStatusDuration)}
-                >
-                  {t('save')}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Ubah Avatar Playlist */}
-      {showAvatarPrompt && (
-        <div className="modal-overlay" onClick={() => setShowAvatarPrompt(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('changeImage')}</h3>
-            <input
-              className="modal-input"
-              type="text"
-              placeholder={t('imageUrlPlaceholder')}
-              value={avatarUrlInput}
-              onChange={e => setAvatarUrlInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && activePlaylistId && handleUpdatePlaylistAvatar(activePlaylistId)}
-              autoFocus
-            />
-            {avatarUrlInput.trim() && (
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
-                <img
-                  src={avatarUrlInput.trim()}
-                  alt="Preview"
-                  style={{ width: '80px', height: '80px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border-color)' }}
-                  onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-                  onLoad={e => { (e.currentTarget as HTMLImageElement).style.display = 'block'; }}
-                />
-              </div>
-            )}
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowAvatarPrompt(false)}>{t('cancel')}</button>
-              <button className="btn-primary" onClick={() => activePlaylistId && handleUpdatePlaylistAvatar(activePlaylistId)}>{t('save')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Profile Stats Popup */}
-      {showProfileStats && discordUser && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-start', padding: '0 0 80px 80px' }} onClick={() => setShowProfileStats(false)}>
-          <div onClick={e => e.stopPropagation()} style={{
-            background: 'var(--bg-card, #1c1c1c)',
-            borderRadius: '16px',
-            padding: '24px',
-            width: '380px',
-            boxShadow: '0 12px 32px rgba(0,0,0,0.3)',
-            border: '1px solid var(--border-color)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '16px',
-            position: 'relative'
-          }}>
-            {/* Close Button */}
-            <button onClick={() => setShowProfileStats(false)} style={{ position: 'absolute', top: '16px', right: '16px', background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', borderRadius: '50%' }}>
-              <X size={18} />
-            </button>
-
-            {/* User Profile Header */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <div style={{ position: 'relative', width: '64px', height: '64px', borderRadius: '50%', backgroundColor: 'var(--bg-card, #1c1c1c)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', fontWeight: 'bold', color: 'var(--text-primary)', border: '2px solid var(--border-color)' }}>
-                {getDiscordAvatar(discordUser) ? (
-                  <img src={getDiscordAvatar(discordUser)!} alt="avatar" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} onError={(e) => handleAvatarError(e, discordUser.id, discordUser.username)} />
-                ) : (
-                  <span>{(discordUser.global_name || discordUser.username).charAt(0).toUpperCase()}</span>
-                )}
-                {/* Status indicator on bottom right */}
-                <div style={{ position: 'absolute', bottom: '-2px', right: '-2px', width: '20px', height: '20px', borderRadius: '50%', backgroundColor: 'var(--surface-color)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <div className={`status-dot ${userStatus}`} style={{ width: '12px', height: '12px', margin: 0 }}></div>
-                </div>
-              </div>
-              <div style={{ flex: 1, overflow: 'hidden' }}>
-                <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text-primary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{discordUser.global_name || discordUser.username}</div>
-                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>@{discordUser.username}</div>
-              </div>
-            </div>
-
-            <div style={{ height: '1px', background: 'var(--border-color)', margin: '4px 0' }}></div>
-
-            <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('profileStats')}</div>
-
-            {/* Stats Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              {[
-                { label: t('totalSongsPlayed'), value: playHistory.length, icon: <ListMusic size={16} /> },
-                { label: t('listeningTime'), value: totalListenSeconds >= 3600 ? `${Math.floor(totalListenSeconds / 3600)}${t('listeningTimeHours')} ${Math.floor((totalListenSeconds % 3600) / 60)}${t('listeningTimeMins')}` : `${Math.floor(totalListenSeconds / 60)}${t('listeningTimeMins')}`, icon: <Clock size={16} /> },
-                { label: t('songsLikedStat'), value: likedSongs.length, icon: <Heart size={16} /> },
-                { label: t('playlistsCreated'), value: playlists.length, icon: <FolderPlus size={16} /> },
-                { label: t('songsDownloaded'), value: downloadedSongs.length, icon: <Download size={16} /> },
-                { label: t('topArtist'), value: (() => { const freq: Record<string, number> = {}; playHistory.forEach((s: any) => { const a = s.artist || (s.title?.split(' - ')[0]) || ''; if (a) freq[a] = (freq[a] || 0) + 1; }); const sorted = Object.entries(freq).sort((a, b) => b[1] - a[1]); return sorted[0]?.[0] || t('noneYet'); })(), icon: <Mic2 size={16} /> },
-              ].map(({ label, value, icon }, idx) => (
-                <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '12px', background: 'rgba(255,255,255,0.03)', borderRadius: '10px', padding: '12px' }}>
-                  <div style={{ color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{icon}</div>
-                  <div style={{ overflow: 'hidden' }}>
-                    <div style={{ fontSize: '15px', fontWeight: '800', color: 'var(--text-primary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{value}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: '1.3' }}>{label}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Top song */}
-            {playHistory.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: 'rgba(255,255,255,0.03)', borderRadius: '10px', padding: '12px', marginTop: '4px' }}>
-                <div style={{ color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Trophy size={24} />
-                </div>
-                <div style={{ overflow: 'hidden' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--accent-primary)', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '2px' }}>Last Played</div>
-                  <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{playHistory[0]?.title || '-'}</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{playHistory[0]?.artist || ''}</div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Share Code */}
-      {shareCodeResult && (
-        <div className="modal-overlay" onClick={() => setShareCodeResult(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()} style={{ textAlign: 'center' }}>
-            <div style={{
-              width: '56px',
-              height: '56px',
-              borderRadius: '50%',
-              background: 'rgba(59, 130, 246, 0.12)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 16px',
-              color: 'var(--accent-primary)'
-            }}>
-              <Share2 size={26} />
-            </div>
-            <h3 className="modal-title">{t('sharePlaylistTitle')}</h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '20px' }}>
-              {t('sharePlaylistDesc')}
-            </p>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '10px', padding: '14px 18px', marginBottom: '20px', justifyContent: 'center' }}>
-              <span style={{ fontSize: '28px', fontWeight: 800, letterSpacing: '4px', color: 'var(--accent-primary)', fontFamily: 'monospace' }}>{shareCodeResult.code}</span>
-              <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', padding: '4px', display: 'flex', alignItems: 'center' }}
-                onMouseOver={e => e.currentTarget.style.color = 'var(--accent-primary)'}
-                onMouseOut={e => e.currentTarget.style.color = 'var(--text-secondary)'}
-                title={t('copyCode')}
-                onClick={() => {
-                  navigator.clipboard.writeText(shareCodeResult.code);
-                  showToast(t('codeCopied'), 'success');
-                }}>
-                <Copy size={20} />
-              </button>
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '11px', marginBottom: '20px' }}>
-              {t('sharePlaylistHint')}
-            </p>
-            <div className="modal-actions" style={{ justifyContent: 'center' }}>
-              <button className="btn-secondary" onClick={() => setShareCodeResult(null)}>{t('close')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Impor Playlist YouTube */}
-      {showImportPlaylist && (
-        <div className="modal-overlay" onClick={() => !isImporting && setShowImportPlaylist(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('importPlaylist')}</h3>
-            <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginBottom: '12px' }}>
-              {t('importPlaylistHint')}
-            </p>
-            <input
-              className="modal-input"
-              type="text"
-              placeholder={t('importPlaylistPlaceholder')}
-              value={importPlaylistUrl}
-              onChange={e => setImportPlaylistUrl(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && !isImporting && handleImportPlaylist()}
-              autoFocus
-              disabled={isImporting}
-              style={{ marginBottom: '16px' }}
-            />
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowImportPlaylist(false)} disabled={isImporting}>{t('cancel')}</button>
-              <button className="btn-primary" onClick={handleImportPlaylist} disabled={isImporting}>
-                {isImporting ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
-                {isImporting ? t('importing') : t('importPlaylist')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Buat Playlist */}
-      {showCreatePlaylist && (
-        <div className="modal-overlay" onClick={() => setShowCreatePlaylist(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('newPlaylistTitle')}</h3>
-            <input
-              className="modal-input"
-              type="text"
-              placeholder={t('playlistNamePlaceholder')}
-              value={newPlaylistName}
-              onChange={e => setNewPlaylistName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && createPlaylist()}
-              autoFocus
-              style={{ marginBottom: '12px' }}
-            />
-            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '8px' }}>{t('coverOptional')}</p>
-            <input
-              className="modal-input"
-              type="text"
-              placeholder={t('imageUrlPlaceholder')}
-              value={newPlaylistAvatar}
-              onChange={e => setNewPlaylistAvatar(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && createPlaylist()}
-              style={{ marginBottom: '10px' }}
-            />
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-              <input
-                id="modal-playlist-cover-upload"
-                type="file"
-                style={{ display: 'none' }}
-                accept="image/*"
-                onChange={(e) => {
-                  if (e.target.files && e.target.files[0]) {
-                    const p = (e.target.files[0] as any).path;
-                    if (p) setNewPlaylistAvatar(`file:///${p.replace(/\\/g, '/')}`);
-                    else setNewPlaylistAvatar(URL.createObjectURL(e.target.files[0]));
-                  }
-                }}
-              />
-              <label
-                htmlFor="modal-playlist-cover-upload"
-                className="btn-secondary"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  cursor: 'pointer',
-                  padding: '6px 14px',
-                  fontSize: '12px',
-                  borderRadius: '6px'
-                }}
-              >
-                <Upload size={14} />
-                <span>{newPlaylistAvatar ? t('changeFile') : t('chooseFile')}</span>
-              </label>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {newPlaylistAvatar ? t('fileChosen') : t('noFileChosen')}
-              </span>
-            </div>
-
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setShowCreatePlaylist(false)}>{t('cancel')}</button>
-              <button className="btn-primary" onClick={createPlaylist} disabled={!newPlaylistName.trim()}>{t('create')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Tambah ke Playlist */}
-      {addToPlaylistSong && (
-        <div className="modal-overlay" onClick={() => setAddToPlaylistSong(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3 className="modal-title">{t('addToPlaylist')}</h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '16px' }}>"{addToPlaylistSong.title}"</p>
-            {playlists.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '20px 0' }}>
-                <p style={{ color: 'var(--text-muted)' }}>{t('noPlaylists')}</p>
-                <button className="btn-primary" style={{ marginTop: '12px' }} onClick={() => { setAddToPlaylistSong(null); setShowCreatePlaylist(true); }}>
-                  <Plus size={16} /> {t('createPlaylist')}
-                </button>
-              </div>
-            ) : (
-              <div className="modal-playlist-list">
-                {playlists.filter(pl => pl.discordId === discordUser?.id || pl.collaborators?.includes(discordUser?.id || '')).map(pl => (
-                  <div key={pl.id} className="modal-playlist-item" onClick={() => addSongToPlaylist(pl.id, addToPlaylistSong)}>
-                    <div className="modal-playlist-art">
-                      {isMixPlaylist(pl) ? (
-                        <img src={getMixPlaylistCover(pl, { songs: pl.songs, playHistory, likedSongs })} alt="" />
-                      ) : pl.avatar ? (
-                        <img src={pl.avatar} alt="" />
-                      ) : pl.songs[0] ? (
-                        <img src={(getCleanThumbnail(pl.songs[0].thumbnail) || getHighResImage(pl.songs[0].cover))} alt="" />
-                      ) : (
-                        <ListMusic size={16} color="var(--text-muted)" />
-                      )}
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '14px' }}>{pl.name}</div>
-                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{pl.songs.length} {t('songs')}</div>
-                    </div>
-                    {pl.songs.some(s => s.id === addToPlaylistSong.id) && (
-                      <Check size={16} color="var(--accent-primary)" style={{ marginLeft: 'auto' }} />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="modal-actions">
-              <button className="btn-secondary" onClick={() => setAddToPlaylistSong(null)}>{t('cancel')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-
-      {/* Modal: Collaborators Management */}
-      {showCollabModal && collabPlaylistId && (() => {
-        const pl = playlists.find(p => p.id === collabPlaylistId);
-        if (!pl) return null;
-        const isMyPlaylist = !pl.discordId || pl.discordId === discordUser?.id;
-        const currentCollabs = pl.collaborators || [];
-
-        return (
-          <div className="modal-overlay" onClick={() => setShowCollabModal(false)}>
-            <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px', color: 'var(--accent-primary)' }}>
-                <Users size={24} />
-                <h3 className="modal-title" style={{ margin: 0 }}>{t('collabModalTitle')}</h3>
-              </div>
-
-              <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '20px' }}>
-                {t('collabModalDesc', { '0': pl.name })}
-              </p>
-
-              {/* Current Collaborators */}
-              <div style={{ marginBottom: '24px' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', fontWeight: 'bold' }}>{t('currentCollabsLabel', { '0': String(currentCollabs.length) })}</label>
-                {currentCollabs.length === 0 ? (
-                  <div style={{ padding: '12px', background: 'var(--bg-card-hover)', borderRadius: '8px', fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center' }}>
-                    {t('noCollabsYet')}
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {currentCollabs.map(cid => {
-                      const friend = onlineUsers.find(u => u.discordId === cid);
-                      // Fallback to cached info for offline users
-                      const cachedInfo = collabUserCacheRef.current[cid];
-                      const displayName = friend?.username || cachedInfo?.username || null;
-                      const displayAvatar = friend?.avatarUrl || cachedInfo?.avatarUrl || null;
-                      const isOnline = !!friend;
-                      return (
-                        <div key={cid} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-card-hover)', borderRadius: '8px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            {displayAvatar ? (
-                              <div style={{ position: 'relative' }}>
-                                <img src={displayAvatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%' }} onError={(e) => handleAvatarError(e, cid, displayName || '')} />
-                                {!isOnline && (
-                                  <div style={{ position: 'absolute', bottom: 0, right: 0, width: 8, height: 8, borderRadius: '50%', background: '#6b7280', border: '1.5px solid var(--bg-card-hover)' }} title="Offline" />
-                                )}
-                              </div>
-                            ) : (
-                              <div style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--surface-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', position: 'relative' }}>
-                                {displayName?.charAt(0).toUpperCase() || 'U'}
-                                {!isOnline && (
-                                  <div style={{ position: 'absolute', bottom: 0, right: 0, width: 8, height: 8, borderRadius: '50%', background: '#6b7280', border: '1.5px solid var(--bg-card-hover)' }} title="Offline" />
-                                )}
-                              </div>
-                            )}
-                            <div style={{ fontSize: '13px', color: 'var(--text-primary)' }}>{displayName || <span style={{ color: 'var(--text-muted)', fontStyle: 'italic', fontSize: '12px' }}>{cid.slice(0, 8)}...</span>}</div>
-                          </div>
-                          {isMyPlaylist && (
-                            <button className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px', color: '#ff5555' }} onClick={async () => {
-                              const updated = { ...pl, collaborators: currentCollabs.filter(id => id !== cid) };
-                              if ((window as any).electronAPI) {
-                                await (window as any).electronAPI.savePlaylist(updated);
-                                setPlaylists(prev => prev.map(p => p.id === pl.id ? updated : p));
-                              }
-                              showToast(t('collaboratorRemoved'), 'success');
-                            }}>
-                              {t('removeCollab')}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Add Collaborator */}
-              {isMyPlaylist && (
-                <div style={{ marginBottom: '24px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', fontWeight: 'bold' }}>{t('inviteFriendsLabel')}</label>
-
-                  {/* Online Friends List */}
-                  {onlineUsers.filter(u => u.discordId !== discordUser?.id && !currentCollabs.includes(u.discordId)).length > 0 ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '200px', overflowY: 'auto' }}>
-                      {onlineUsers.filter(u => u.discordId !== discordUser?.id && !currentCollabs.includes(u.discordId)).map(friend => (
-                        <div key={friend.discordId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', background: 'rgba(255,255,255,0.02)', borderRadius: '6px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <img src={friend.avatarUrl || getDefaultDiscordAvatar(friend.discordId, friend.username)} alt="" style={{ width: 20, height: 20, borderRadius: '50%' }} onError={(e) => handleAvatarError(e, friend.discordId, friend.username)} />
-                            <span style={{ fontSize: '12px' }}>{friend.username}</span>
-                          </div>
-                          <button className="btn-secondary" style={{ padding: '3px 6px', fontSize: '10px' }} onClick={async () => {
-                            if ((window as any).electronAPI?.sendCollabInvite) {
-                              await (window as any).electronAPI.sendCollabInvite(
-                                pl.id,
-                                pl.name,
-                                discordUser.id,
-                                discordUser.global_name || discordUser.username,
-                                friend.discordId
-                              );
-                              showToast(t('inviteSent'), 'success');
-                            }
-                          }}>
-                            {t('sendInvite')}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div style={{ padding: '12px', background: 'var(--bg-card-hover)', borderRadius: '8px', fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center' }}>
-                      {t('noCollabsYet')}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="modal-actions" style={{ marginTop: '24px' }}>
-                <button className="btn-secondary" onClick={() => setShowCollabModal(false)}>{t('close')}</button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <AppModals
+        t={t}
+        toastData={toastData}
+        showToast={showToast}
+        playlistToDelete={playlistToDelete}
+        setPlaylistToDelete={setPlaylistToDelete}
+        deletePlaylist={deletePlaylist}
+        showShortcutsModal={showShortcutsModal}
+        setShowShortcutsModal={setShowShortcutsModal}
+        showClearCacheConfirm={showClearCacheConfirm}
+        setShowClearCacheConfirm={setShowClearCacheConfirm}
+        confirmClearCacheAction={confirmClearCacheAction}
+        showLogoutConfirm={showLogoutConfirm}
+        setShowLogoutConfirm={setShowLogoutConfirm}
+        confirmLogoutAction={confirmLogoutAction}
+        userToKick={userToKick}
+        setUserToKick={setUserToKick}
+        confirmKickAction={confirmKickAction}
+        showClearQueueConfirm={showClearQueueConfirm}
+        setShowClearQueueConfirm={setShowClearQueueConfirm}
+        confirmClearQueueAction={confirmClearQueueAction}
+        showClearHistoryConfirm={showClearHistoryConfirm}
+        setShowClearHistoryConfirm={setShowClearHistoryConfirm}
+        setPlayHistory={setPlayHistory}
+        showClearPlaylistsConfirm={showClearPlaylistsConfirm}
+        setShowClearPlaylistsConfirm={setShowClearPlaylistsConfirm}
+        setPlaylists={setPlaylists}
+        isGlobalLoading={isGlobalLoading}
+        playlistToRemove={playlistToRemove}
+        setPlaylistToRemove={setPlaylistToRemove}
+        discordUser={discordUser}
+        setSavedPlaylists={setSavedPlaylists}
+        activePlaylistId={activePlaylistId}
+        setActivePage={setActivePage}
+        showStatusModal={showStatusModal}
+        setShowStatusModal={setShowStatusModal}
+        customStatusInput={customStatusInput}
+        setCustomStatusInput={setCustomStatusInput}
+        customStatusDuration={customStatusDuration}
+        setCustomStatusDuration={setCustomStatusDuration}
+        myCustomStatus={myCustomStatus}
+        handleSaveCustomStatus={handleSaveCustomStatus}
+        showAvatarPrompt={showAvatarPrompt}
+        setShowAvatarPrompt={setShowAvatarPrompt}
+        avatarUrlInput={avatarUrlInput}
+        setAvatarUrlInput={setAvatarUrlInput}
+        handleUpdatePlaylistAvatar={handleUpdatePlaylistAvatar}
+        showProfileStats={showProfileStats}
+        setShowProfileStats={setShowProfileStats}
+        getDiscordAvatar={getDiscordAvatar}
+        getDefaultDiscordAvatar={getDefaultDiscordAvatar}
+        handleAvatarError={handleAvatarError}
+        userStatus={userStatus}
+        playHistory={playHistory}
+        totalListenSeconds={totalListenSeconds}
+        likedSongs={likedSongs}
+        playlists={playlists}
+        downloadedSongs={downloadedSongs}
+        shareCodeResult={shareCodeResult}
+        setShareCodeResult={setShareCodeResult}
+        showImportPlaylist={showImportPlaylist}
+        setShowImportPlaylist={setShowImportPlaylist}
+        isImporting={isImporting}
+        importPlaylistUrl={importPlaylistUrl}
+        setImportPlaylistUrl={setImportPlaylistUrl}
+        handleImportPlaylist={handleImportPlaylist}
+        showCreatePlaylist={showCreatePlaylist}
+        setShowCreatePlaylist={setShowCreatePlaylist}
+        newPlaylistName={newPlaylistName}
+        setNewPlaylistName={setNewPlaylistName}
+        newPlaylistAvatar={newPlaylistAvatar}
+        setNewPlaylistAvatar={setNewPlaylistAvatar}
+        createPlaylist={createPlaylist}
+        addToPlaylistSong={addToPlaylistSong}
+        setAddToPlaylistSong={setAddToPlaylistSong}
+        addSongToPlaylist={addSongToPlaylist}
+        showCollabModal={showCollabModal}
+        setShowCollabModal={setShowCollabModal}
+        collabPlaylistId={collabPlaylistId}
+        onlineUsers={onlineUsers}
+        collabUserCache={collabUserCacheRef.current}
+      />
 
 
       {/* TOP SECTION */}
@@ -6106,7 +6159,7 @@ function App() {
         {/* LEFT SIDEBAR */}
         <div className="nav-sidebar">
           <div className="nav-top-box">
-            <div className="nav-logo-container">
+            <div className="nav-logo-container" onClick={handleSecretLogoClick}>
               <img src="https://donpollobot.vercel.app/donpollo-icon.jpg" alt="Don Pollo" className="nav-logo-img" />
               <span className="nav-logo-text">Don Pollo Music</span>
             </div>
@@ -6117,19 +6170,6 @@ function App() {
               <div className={`nav-item ${activePage === 'sound-map' ? 'active' : ''}`} onClick={() => navigate('sound-map')}>
                 <MapIcon size={24} /> <span className="nav-label">{t('soundMap')}</span>
               </div>
-              {isLyricsQaAdmin && (
-                <div className={`nav-item ${activePage === 'qa-review' ? 'active' : ''}`} onClick={() => navigate('qa-review')}>
-                  <ShieldCheck size={24} />
-                  <span className="nav-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                    {t('qaReview')}
-                    {pendingLyricsQaCount > 0 && (
-                      <span style={{ background: '#EF4444', color: '#fff', fontSize: '10px', borderRadius: '999px', padding: '1px 6px', lineHeight: '14px', fontWeight: 800 }}>
-                        {pendingLyricsQaCount}
-                      </span>
-                    )}
-                  </span>
-                </div>
-              )}
               <div className={`nav-item ${activePage === 'settings' ? 'active' : ''}`} onClick={() => navigate('settings')}>
                 <Settings size={24} /> <span className="nav-label">{t('settings')}</span>
               </div>
@@ -6268,339 +6308,35 @@ function App() {
 
           {/* FRIEND ACTIVITY SIDEBAR - DEFAULT THEME */}
           {discordUser && settings.theme !== 'minimalist' && (
-            <div className="friend-activity-section">
-              <div className="friend-activity-inner">
-                <div className="sidebar-header" style={{ padding: '0 0 12px 0', borderBottom: '1px solid rgba(255,255,255,0.05)', marginBottom: '8px' }}>
-                  <div className="sidebar-title" style={{ fontSize: '12px' }}>{t('friendActivityTitle')}</div>
-                  <div className="sidebar-subtitle" style={{ fontSize: '11px' }}>{t('friendActivitySubtitle')}</div>
-                </div>
-
-                {collabInvites.length > 0 && (
-                  <div className="join-requests-container" style={{ marginBottom: '12px', padding: '8px', backgroundColor: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: '8px' }}>
-                    <div style={{ fontSize: '11px', color: '#10b981', fontWeight: 700, marginBottom: '8px' }}>Collab Invites</div>
-                    {collabInvites.map((invite: any) => (
-                      <div key={invite.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                        <div style={{ fontSize: '12px', color: 'var(--text-primary)' }}>
-                          <strong>{invite.hostName}</strong> invited you to collaborate on <strong>{invite.playlistName}</strong>
-                        </div>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <button onClick={async () => {
-                            await (window as any).electronAPI.respondCollabInvite(invite.id, 'accepted');
-                            setCollabInvites(prev => prev.filter(i => i.id !== invite.id));
-                            fetchPlaylists();
-                            showToast(`Joined ${invite.playlistName}!`, 'success');
-                          }} style={{ flex: 1, padding: '4px 0', backgroundColor: '#23a559', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>{t('accept') || 'Accept'}</button>
-
-                          <button onClick={async () => {
-                            await (window as any).electronAPI.respondCollabInvite(invite.id, 'rejected');
-                            setCollabInvites(prev => prev.filter(i => i.id !== invite.id));
-                          }} style={{ flex: 1, padding: '4px 0', backgroundColor: '#f23f43', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>{t('reject') || 'Reject'}</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {joinRequests.incoming && joinRequests.incoming.length > 0 && (
-                  <div className="join-requests-container" style={{ marginBottom: '12px', padding: '8px', backgroundColor: 'rgba(240, 178, 50, 0.1)', border: '1px solid rgba(240, 178, 50, 0.3)', borderRadius: '8px' }}>
-                    <div style={{ fontSize: '11px', color: '#f0b232', fontWeight: 700, marginBottom: '8px' }}>{t('pendingRequests')}</div>
-                    {joinRequests.incoming.map((req: any) => (
-                      <div key={req.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                        <div style={{ fontSize: '12px', color: 'var(--text-primary)' }}>
-                          <strong>{req.guestName}</strong> {t('joinRequestReceived')}
-                        </div>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <button onClick={async () => {
-                            await (window as any).electronAPI.respondJoinRequest(req.id, 'accepted');
-                            if (discordUser) setActivePartyId(discordUser.id);
-                            setJoinRequests(prev => ({ ...prev, incoming: prev.incoming.filter(r => r.id !== req.id) }));
-                          }} style={{ flex: 1, padding: '4px 0', backgroundColor: '#23a559', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>{t('accept')}</button>
-
-                          <button onClick={async () => {
-                            await (window as any).electronAPI.respondJoinRequest(req.id, 'rejected');
-                            setJoinRequests(prev => ({ ...prev, incoming: prev.incoming.filter(r => r.id !== req.id) }));
-                          }} style={{ flex: 1, padding: '4px 0', backgroundColor: '#f23f43', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>{t('reject')}</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="friend-list">
-                  {(() => {
-                    const effectivePartyId = activePartyId || (discordUser && onlineUsers.some(u => u.partyId === discordUser.id) ? discordUser.id : null);
-                    const currentPartyMembers = onlineUsers.filter(u => effectivePartyId && (u.partyId === effectivePartyId || u.discordId === effectivePartyId));
-                    const otherFriends = onlineUsers.filter(u => !effectivePartyId || (u.partyId !== effectivePartyId && u.discordId !== effectivePartyId));
-
-                    const partyAvatars = [];
-                    if (effectivePartyId && discordUser) {
-                      partyAvatars.push({
-                        id: discordUser.id,
-                        url: discordUser.avatar ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png` : `https://ui-avatars.com/api/?name=${discordUser.username}`,
-                        name: discordUser.username
-                      });
-                      currentPartyMembers.forEach(u => {
-                        partyAvatars.push({
-                          id: u.discordId,
-                          url: u.avatarUrl || `https://ui-avatars.com/api/?name=${u.username}`,
-                          name: u.username
-                        });
-                      });
-                    }
-
-                    return (
-                      <>
-                        {effectivePartyId && partyAvatars.length > 0 && (
-                          <div className="friend-item current-party-block" onClick={() => setPopupPartyId(popupPartyId === effectivePartyId ? null : effectivePartyId)} style={{ flexDirection: 'column', alignItems: 'stretch', padding: '10px', background: 'rgba(var(--accent-primary-rgb), 0.1)', borderRadius: '8px', border: '1px solid rgba(var(--accent-primary-rgb), 0.3)', position: 'relative', marginBottom: '16px', cursor: 'pointer' }}>
-                            <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', width: '100%' }}>
-                              <div className="party-avatars" style={{ display: 'flex', marginRight: '12px' }}>
-                                {partyAvatars.map((av, idx) => (
-                                  <img
-                                    key={av.id}
-                                    src={av.url}
-                                    alt={av.name}
-                                    title={av.name}
-                                    style={{ width: '32px', height: '32px', borderRadius: '50%', border: '2px solid var(--background-secondary)', marginLeft: idx === 0 ? '0' : '-12px', zIndex: partyAvatars.length - idx, objectFit: 'cover' }}
-                                  />
-                                ))}
-                              </div>
-                              <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-                                <span style={{ fontSize: '11px', color: 'var(--accent-primary)', fontWeight: 600, marginBottom: '4px', letterSpacing: '0.5px' }}>{t('partyMembers')} ({partyAvatars.length})</span>
-                                {currentPartyMembers.length > 0 && currentPartyMembers[0].currentSong && currentPartyMembers[0].currentSong.isPlaying ? (
-                                  <div className="friend-song" style={{ fontSize: '13px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%', display: 'flex', alignItems: 'center' }} title={currentPartyMembers[0].currentSong.title}>
-                                    <Music size={12} style={{ marginRight: '6px', flexShrink: 0 }} /> {currentPartyMembers[0].currentSong.title}
-                                  </div>
-                                ) : currentSong && isPlaying ? (
-                                  <div className="friend-song" style={{ fontSize: '13px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%', display: 'flex', alignItems: 'center' }} title={currentSong.title}>
-                                    <Music size={12} style={{ marginRight: '6px', flexShrink: 0 }} /> {currentSong.title}
-                                  </div>
-                                ) : (
-                                  <div className="friend-song" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{t('browsing') || 'Browsing...'}</div>
-                                )}
-                              </div>
-                              {(isGuest || (discordUser && effectivePartyId === discordUser.id)) && (
-                                <button
-                                  className="leave-party-icon-btn"
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    if (isGuest) {
-                                      setIsGuest(false);
-                                      setActivePartyId(null);
-                                      if (audioRef.current) audioRef.current.pause();
-                                      setIsPlaying(false);
-                                    } else if (discordUser) {
-                                      setActivePartyId(null);
-                                      await (window as any).electronAPI?.deleteParty(discordUser.id);
-                                    }
-                                  }}
-                                  title={t('leaveParty')}
-                                  style={{ marginLeft: '8px' }}
-                                >
-                                  <LogOut size={16} />
-                                </button>
-                              )}
-                            </div>
-
-                            <div className={`party-popup-bubble-wrapper ${popupPartyId === effectivePartyId ? 'open' : ''}`}>
-                              <div className="party-popup-bubble-inner" onClick={(e) => e.stopPropagation()}>
-                                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', padding: '0 4px', marginTop: '12px' }}>{t('partyMembers') || 'Party Members'}</div>
-                                {partyAvatars.map(u => (
-                                  <div key={u.id} className="party-popup-member hover-bg" style={{ display: 'flex', alignItems: 'center', padding: '6px 4px', borderRadius: '4px', position: 'relative', cursor: 'pointer' }} onClick={() => navigate('profile', { profileId: u.id })}>
-                                    <img src={u.url || getDefaultDiscordAvatar(u.id, u.name)} alt={u.name} style={{ width: '24px', height: '24px', borderRadius: '50%', marginRight: '8px', objectFit: 'cover' }} onError={(e) => handleAvatarError(e, u.id, u.name)} />
-                                    <div style={{ flex: 1, fontSize: '12px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                      {u.name}
-                                      {effectivePartyId === u.id && <span style={{ fontSize: '10px', color: 'var(--accent-primary)', marginLeft: '6px' }}>({t('partyHost')})</span>}
-                                    </div>
-                                    {effectivePartyId === discordUser.id && u.id !== discordUser.id && (
-                                      <button className="kick-btn" style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '2px' }} title={t('kickUser') || 'Kick User'} onClick={(e) => {
-                                        e.stopPropagation();
-                                        setUserToKick({ id: u.id, name: u.name });
-                                      }}>
-                                        <LogOut size={14} style={{ opacity: 0.7 }} />
-                                      </button>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {(() => {
-                          const otherParties = new Map<string, any[]>();
-                          const standaloneFriends: any[] = [];
-
-                          otherFriends.forEach(user => {
-                            const pId = user.partyId || user.discordId;
-                            const isParty = user.partyId || otherFriends.some(other => other.partyId === user.discordId);
-
-                            if (isParty) {
-                              if (!otherParties.has(pId)) {
-                                otherParties.set(pId, []);
-                              }
-                              otherParties.get(pId)!.push(user);
-                            } else {
-                              standaloneFriends.push(user);
-                            }
-                          });
-
-                          return (
-                            <>
-                              {Array.from(otherParties.entries()).map(([pId, members]) => {
-                                const host = members.find(m => m.discordId === pId) || members[0];
-                                const partyAvatars = members.map(m => ({
-                                  id: m.discordId,
-                                  url: m.avatarUrl || `https://ui-avatars.com/api/?name=${m.username}`,
-                                  name: m.username
-                                }));
-
-                                return (
-                                  <div key={`party-${pId}`} className="friend-item current-party-block" onClick={() => setPopupPartyId(popupPartyId === pId ? null : pId)} style={{ flexDirection: 'column', alignItems: 'stretch', padding: '10px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px', position: 'relative', marginBottom: '8px', width: '100%', boxSizing: 'border-box', cursor: 'pointer' }}>
-                                    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', width: '100%' }}>
-                                      <div className="party-avatars" style={{ display: 'flex', marginRight: '12px' }}>
-                                        {partyAvatars.map((av, idx) => (
-                                          <img
-                                            key={av.id}
-                                            src={av.url}
-                                            alt={av.name}
-                                            title={av.name}
-                                            style={{
-                                              width: '28px',
-                                              height: '28px',
-                                              borderRadius: '50%',
-                                              border: '2px solid var(--background-secondary)',
-                                              marginLeft: idx === 0 ? '0' : '-10px',
-                                              zIndex: partyAvatars.length - idx,
-                                              objectFit: 'cover'
-                                            }}
-                                            onError={(e) => handleAvatarError(e, av.id, av.name)}
-                                          />
-                                        ))}
-                                      </div>
-                                      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-                                        <span style={{ fontSize: '10px', color: 'var(--accent-primary)', fontWeight: 600, marginBottom: '2px', letterSpacing: '0.5px' }}>
-                                          {members.length} {t('partyMembers') || 'Party Members'}
-                                        </span>
-                                        {host.currentSong && host.currentSong.isPlaying ? (
-                                          <div className="friend-song" style={{ fontSize: '12px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%', display: 'flex', alignItems: 'center' }} title={host.currentSong.title}>
-                                            <Music size={10} style={{ marginRight: '4px', flexShrink: 0, opacity: 0.7 }} /> {host.currentSong.title}
-                                          </div>
-                                        ) : (
-                                          <div className="friend-song" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{t('browsing') || 'Browsing...'}</div>
-                                        )}
-
-                                        {host.currentSong && host.currentSong.isPlaying && (
-                                          <div style={{ marginTop: '6px' }}>
-                                            {host.status !== 'dnd' ? (
-                                              <button className="listen-along-btn" style={{ padding: '4px 8px', fontSize: '10px', width: 'fit-content' }} onClick={async (e) => {
-                                                e.stopPropagation();
-                                                if (host.status === 'idle') {
-                                                  const success = await (window as any).electronAPI.sendJoinRequest(pId, discordUser.id, discordUser.global_name || discordUser.username);
-                                                  if (success) {
-                                                    showToast(t('joinRequestSent') || 'Request sent', 'success');
-                                                  }
-                                                } else {
-                                                  setActivePartyId(pId);
-                                                  setIsGuest(true);
-                                                  showToast(`${t('nowListeningWith') || 'Listening with'} ${host.username}...`, 'success');
-                                                }
-                                              }}><Headphones size={12} style={{ marginRight: '4px' }} /> {host.status === 'idle' ? t('askToJoin') : t('listenAlong')}</button>
-                                            ) : (
-                                              <button className="listen-along-btn" disabled style={{ padding: '4px 8px', fontSize: '10px', opacity: 0.5, cursor: 'not-allowed', width: 'fit-content' }}>
-                                                <Headphones size={12} style={{ marginRight: '4px' }} /> {t('joinDisabled')}
-                                              </button>
-                                            )}
-                                          </div>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    <div className={`party-popup-bubble-wrapper ${popupPartyId === pId ? 'open' : ''}`}>
-                                      <div className="party-popup-bubble-inner" onClick={(e) => e.stopPropagation()}>
-                                        <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', padding: '0 4px', marginTop: '12px' }}>{t('partyMembers') || 'Party Members'}</div>
-                                        {partyAvatars.map(u => (
-                                          <div key={u.id} className="party-popup-member hover-bg" style={{ display: 'flex', alignItems: 'center', padding: '6px 4px', borderRadius: '4px', position: 'relative', cursor: 'pointer' }} onClick={() => navigate('profile', { profileId: u.id })}>
-                                            <img src={u.url} alt={u.name} style={{ width: '24px', height: '24px', borderRadius: '50%', marginRight: '8px', objectFit: 'cover' }} />
-                                            <div style={{ flex: 1, fontSize: '12px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                              {u.name}
-                                              {pId === u.id && <span style={{ fontSize: '10px', color: 'var(--accent-primary)', marginLeft: '6px' }}>({t('partyHost') || 'Host'})</span>}
-                                            </div>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-
-                              {standaloneFriends.length === 0 && otherParties.size === 0 && !effectivePartyId ? (
-                                <div style={{ color: 'var(--text-muted)', fontSize: '11px', textAlign: 'center', marginTop: '12px' }}>{t('noFriendsOnline')}</div>
-                              ) : (
-                                standaloneFriends.map(user => (
-                                  <div key={user.discordId} className="friend-item" onClick={() => { navigate('profile', { profileId: user.discordId }); }} style={{ cursor: 'pointer' }}>
-                                    <div className="friend-avatar-container" style={{ position: 'relative' }}>
-                                      <img src={user.avatarUrl || getDefaultDiscordAvatar(user.discordId, user.username)} alt={user.username} className="friend-avatar" onError={(e) => handleAvatarError(e, user.discordId, user.username)} />
-                                      <div className={`status-dot-avatar status-dot ${user.status || 'online'}`}></div>
-                                      {user.customStatus && (
-                                        <>
-                                          <div className="friend-thought-badge" title={user.customStatus}>
-                                            <MessageSquare size={10} color="var(--accent-primary)" />
-                                          </div>
-                                          <div className="friend-cloud-popover">
-                                            {user.customStatus}
-                                          </div>
-                                        </>
-                                      )}
-                                    </div>
-                                    <div className="friend-info">
-                                      <div className="friend-name" style={{ display: 'flex', alignItems: 'center' }}>
-                                        {user.username}
-                                        {user.platform === 'mobile' && (
-                                          <span title={t('playingOnMobile') || 'Playing on Mobile'} style={{ display: 'inline-flex', alignItems: 'center', padding: '0 4px', cursor: 'default' }} onClick={(e) => e.stopPropagation()}>
-                                            <Smartphone size={12} color="var(--text-muted)" />
-                                          </span>
-                                        )}
-                                      </div>
-                                      {user.currentSong && user.currentSong.isPlaying ? (
-                                        <>
-                                          <div className="friend-song" title={user.currentSong.title} style={{ display: 'flex', alignItems: 'center' }}><Music size={10} style={{ marginRight: '4px', flexShrink: 0, opacity: 0.7 }} /> {user.currentSong.title}</div>
-                                          {user.status !== 'dnd' && (
-                                            <button className="listen-along-btn" onClick={async (e) => {
-                                              e.stopPropagation();
-                                              if (user.status === 'idle') {
-                                                const success = await (window as any).electronAPI.sendJoinRequest(user.partyId || user.discordId, discordUser.id, discordUser.global_name || discordUser.username);
-                                                if (success) {
-                                                  showToast(t('joinRequestSent'), 'success');
-                                                }
-                                              } else {
-                                                setActivePartyId(user.partyId || user.discordId);
-                                                setIsGuest(true);
-                                                showToast(`${t('nowListeningWith')} ${user.username}...`, 'success');
-                                              }
-                                            }}><Headphones size={12} style={{ marginRight: '4px' }} /> {user.status === 'idle' ? t('askToJoin') : t('listenAlong')}</button>
-                                          )}
-                                          {user.status === 'dnd' && (
-                                            <button className="listen-along-btn" disabled style={{ opacity: 0.5, cursor: 'not-allowed' }}>
-                                              <Headphones size={12} style={{ marginRight: '4px' }} /> {t('joinDisabled')}
-                                            </button>
-                                          )}
-                                        </>
-                                      ) : (
-                                        <div className="friend-song" style={{ color: 'var(--text-muted)' }}>{t('browsing') || 'Browsing...'}</div>
-                                      )}
-                                    </div>
-                                  </div>
-                                ))
-                              )}
-                            </>
-                          );
-                        })()}
-                      </>
-                    );
-                  })()}
-                </div>
-              </div>
-            </div>
+            <FriendActivityPanel
+              variant="default"
+              t={t}
+              discordUser={discordUser}
+              onlineUsers={onlineUsers}
+              collabInvites={collabInvites}
+              setCollabInvites={setCollabInvites}
+              fetchPlaylists={fetchPlaylists}
+              joinRequests={joinRequests}
+              setJoinRequests={setJoinRequests}
+              activePartyId={activePartyId}
+              setActivePartyId={setActivePartyId}
+              popupPartyId={popupPartyId}
+              setPopupPartyId={setPopupPartyId}
+              isGuest={isGuest}
+              setIsGuest={setIsGuest}
+              currentSong={currentSong}
+              isPlaying={isPlaying}
+              setIsPlaying={setIsPlaying}
+              audioRef={audioRef}
+              setUserToKick={setUserToKick}
+              navigate={navigate}
+              getDefaultDiscordAvatar={getDefaultDiscordAvatar}
+              handleAvatarError={handleAvatarError}
+              showToast={showToast}
+              onJoinParty={joinPartyAsGuest}
+              onLeaveParty={leaveCurrentParty}
+              onHostAcceptGuest={markHostAcceptedGuest}
+            />
           )}
 
           <div className="nav-bottom" style={{ position: 'relative' }}>
@@ -6690,20 +6426,6 @@ function App() {
                     color: activePage === 'downloads' ? (settings.theme === 'minimalist' ? 'var(--accent-text, black)' : 'var(--accent-primary)') : 'var(--text-primary)',
                     background: activePage === 'downloads' && settings.theme === 'minimalist' ? 'var(--accent-primary)' : ''
                   }} title={t('offlineVault') || 'Offline Vault'}><FolderPlus size={20} /></button>
-                  {isLyricsQaAdmin && (
-                    <button className="btn-icon" onClick={() => navigate('qa-review')} style={{
-                      color: activePage === 'qa-review' ? (settings.theme === 'minimalist' ? 'var(--accent-text, black)' : 'var(--accent-primary)') : 'var(--text-primary)',
-                      background: activePage === 'qa-review' && settings.theme === 'minimalist' ? 'var(--accent-primary)' : '',
-                      position: 'relative'
-                    }} title={t('qaReview')}>
-                      <ShieldCheck size={20} />
-                      {pendingLyricsQaCount > 0 && (
-                        <span style={{ position: 'absolute', top: '2px', right: '2px', background: '#EF4444', color: '#fff', fontSize: '9px', borderRadius: '999px', padding: '0 4px', lineHeight: '12px', fontWeight: 800 }}>
-                          {pendingLyricsQaCount}
-                        </span>
-                      )}
-                    </button>
-                  )}
                   <button className="btn-icon" onClick={() => navigate('settings')} style={{
                     color: activePage === 'settings' ? (settings.theme === 'minimalist' ? 'var(--accent-text, black)' : 'var(--accent-primary)') : 'var(--text-primary)',
                     background: activePage === 'settings' && settings.theme === 'minimalist' ? 'var(--accent-primary)' : ''
@@ -6735,21 +6457,43 @@ function App() {
               {/* Live Search Dropdown */}
               {showSuggestions && searchQuery.length >= 2 && (
                 <div className="search-suggestions-dropdown">
-                  {homeMode !== 'podcast' && (
-                    <div
-                      className="suggestion-intent-row"
-                      onMouseDown={e => e.preventDefault()}
-                      onClick={() => {
-                        openArtistPage(searchQuery);
-                      }}
-                    >
-                      <div className="intent-icon"><UserCircle size={18} /></div>
-                      <div className="intent-text">
-                        <span className="intent-prefix">{t('seeAllSongsBy')}</span>
-                        <span className="intent-keyword">"{searchQuery}"</span>
+                  {homeMode !== 'podcast' && (() => {
+                    const matchedSong =
+                      suggestions.find((s) => s?.artist && doesArtistMatch(s.artist, searchQuery) !== 'none') ||
+                      suggestions[0];
+                    const matchedArtistName =
+                      searchTopArtist?.name ||
+                      (matchedSong && doesArtistMatch(matchedSong.artist, searchQuery) !== 'none'
+                        ? matchedSong.artist
+                        : searchQuery.trim());
+                    const artistThumb = searchTopArtist?.avatar || '';
+                    const artistSub = searchTopArtist?.subtitle || `${t('seeAllSongsBy')} "${matchedArtistName}"`;
+                    return (
+                      <div
+                        className="suggestion-top-artist-card"
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => {
+                          openArtistPage(matchedArtistName);
+                        }}
+                      >
+                        <div className="top-artist-avatar-wrap">
+                          {artistThumb ? (
+                            <img src={artistThumb} alt={matchedArtistName} className="top-artist-avatar" />
+                          ) : (
+                            <UserCircle size={24} />
+                          )}
+                        </div>
+                        <div className="top-artist-info">
+                          <div className="top-artist-name-row">
+                            <span className="top-artist-name">{matchedArtistName}</span>
+                            <span className="top-artist-pill">{t('artistLabelShort') || 'Artist'}</span>
+                          </div>
+                          <span className="top-artist-sub">{artistSub}</span>
+                        </div>
+                        <ChevronRight size={18} className="top-artist-chevron" />
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                   {homeMode === 'podcast' && (
                     <div
                       className="suggestion-intent-row"
@@ -6902,17 +6646,19 @@ function App() {
                                       if (!songToCache.id) {
                                         showToast('Menyiapkan audio...', 'music');
                                         try {
-                                          const q = songToCache.originalQuery || `${songToCache.artist} ${songToCache.title} official audio`;
+                                          const q = buildSmartSearchQuery(songToCache.originalQuery || `${songToCache.artist || ''} ${songToCache.title || ''}`);
                                           const url = `${API_BASE_URL}/api/search?q=${encodeURIComponent(q)}`;
                                           const data = (window as any).electronAPI
                                             ? await (window as any).electronAPI.fetchUrl(url)
                                             : await (await fetch(url)).json();
                                           const resData = typeof data === 'string' ? JSON.parse(data) : data;
                                           if (resData && resData.results && resData.results.length > 0) {
-                                            let candidates = resData.results.filter((item: any) => item.duration >= 50 && item.duration <= 720);
-                                            candidates = rankAudioResults(candidates, songToCache.title, songToCache.duration || 0);
-                                            const studioCandidates = candidates.filter((item: any) => !isUnwantedTrackVariant(item.title, item.artist));
-                                            const validYt = studioCandidates[0] || candidates[0] || resData.results[0];
+                                            const validYt = pickBestOfficialAudioMatch(
+                                              resData.results,
+                                              songToCache.title || '',
+                                              songToCache.artist || '',
+                                              songToCache.duration || 0
+                                            );
                                             if (validYt) {
                                               songToCache.id = validYt.id;
                                             }
@@ -7042,6 +6788,11 @@ function App() {
                   apiBaseUrl={API_BASE_URL}
                   adminId={discordUser?.id}
                   theme={settings.theme || 'default'}
+                  mainCurrentSong={currentSong}
+                  mainIsPlaying={isPlaying}
+                  onPlayList={startPlayingFromList}
+                  onPlaySong={playSingleSong}
+                  handleContextMenu={handleContextMenu}
                   pauseMainPlayer={() => {
                     if (audioRef.current && !audioRef.current.paused) {
                       audioRef.current.pause();
@@ -7064,1010 +6815,147 @@ function App() {
 
           {/* BOTTOM PLAYER BAR */}
           {!isWidgetMode && (
-            <div className="bottom-player-bar">
-              <div className="player-left">
-                {currentSong ? (
-                  <>
-                    <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginRight: '16px' }}>
-                      <img
-                        src={(getCleanThumbnail(currentSong.thumbnail) || getHighResImage(currentSong.cover))}
-                        className="player-cover"
-                        alt="cover"
-                        style={{
-                          marginRight: 0,
-                          animation: isPlaying ? 'spin 12s linear infinite' : 'none',
-                          borderRadius: '50%',
-                          border: '2px solid var(--surface-tertiary)',
-                          boxShadow: isPlaying ? '0 0 10px rgba(0, 255, 170, 0.2)' : 'none',
-                          transition: 'all 0.3s ease'
-                        }}
-                      />
-                    </div>
-                    <div className="player-info">
-                      <span className="player-title" title={currentSong.title}>{currentSong.title}</span>
-                      <span className="player-artist" style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>{currentSong.artist}</span>
-                    </div>
-                    <button className={`chat-btn ${isLiked(currentSong.id) ? 'liked' : ''}`} style={{ color: isLiked(currentSong.id) ? 'var(--accent-primary)' : 'var(--text-secondary)', marginLeft: '12px' }} onClick={() => toggleLike(currentSong)} title={isLiked(currentSong.id) ? t('btnUnlike') : t('btnLike')}>
-                      <Heart size={16} fill={isLiked(currentSong.id) ? 'currentColor' : 'none'} />
-                    </button>
-                  </>
-                ) : (
-                  <div style={{ color: 'var(--text-muted)', fontSize: '13px' }}>{t('noHistory')}</div>
-                )}
-              </div>
-              <div className="player-center">
-                <div className="player-controls">
-                  <button className="chat-btn" onClick={toggleShuffle} style={{ color: isShuffled ? 'var(--accent-primary)' : 'var(--text-secondary)' }} title={t('btnShuffle')}><Shuffle size={18} /></button>
-                  {currentSong?.isPodcast && !(isGuest && activePartyId) && (
-                    <button
-                      className="chat-btn"
-                      onClick={() => {
-                        if (audioRef.current) {
-                          const nextT = Math.max(0, audioRef.current.currentTime - 15);
-                          audioRef.current.currentTime = nextT;
-                          setProgress(nextT);
-                        }
-                      }}
-                      title={t('podcastSkipBack')}
-                      style={{ fontSize: '11px', fontWeight: 700, padding: '2px 6px' }}
-                    >
-                      -15s
-                    </button>
-                  )}
-                  <button className="chat-btn" onClick={handlePrev} disabled={(loopMode === 'off' && currentIndex <= 0) || (isGuest && !!activePartyId)} style={{ opacity: ((loopMode === 'off' && currentIndex <= 0) || (isGuest && !!activePartyId)) ? 0.3 : 1, cursor: (isGuest && activePartyId) ? 'not-allowed' : 'pointer' }} title={t('btnPrevious')}><SkipBack size={22} fill="currentColor" /></button>
-                  <button className="chat-play-btn" onClick={togglePlay} disabled={!currentSong || (isGuest && !!activePartyId)} style={{ opacity: (!currentSong || (isGuest && !!activePartyId)) ? 0.3 : 1, cursor: (isGuest && activePartyId) ? 'not-allowed' : 'pointer' }} title={isPlaying ? t('btnPause') : t('btnPlay')}>
-                    {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" style={{ marginLeft: '4px' }} />}
-                  </button>
-                  <button className="chat-btn" onClick={handleNext} disabled={(loopMode === 'off' && settings.autoplay === false && currentIndex >= queue.length - 1) || (isGuest && !!activePartyId)} style={{ opacity: ((loopMode === 'off' && settings.autoplay === false && currentIndex >= queue.length - 1) || (isGuest && !!activePartyId)) ? 0.3 : 1, cursor: (isGuest && activePartyId) ? 'not-allowed' : 'pointer' }} title={t('btnNext')}><SkipForward size={22} fill="currentColor" /></button>
-                  {currentSong?.isPodcast && !(isGuest && activePartyId) && (
-                    <button
-                      className="chat-btn"
-                      onClick={() => {
-                        if (audioRef.current) {
-                          const nextT = Math.min(audioRef.current.duration || duration, audioRef.current.currentTime + 30);
-                          audioRef.current.currentTime = nextT;
-                          setProgress(nextT);
-                        }
-                      }}
-                      title={t('podcastSkipForward')}
-                      style={{ fontSize: '11px', fontWeight: 700, padding: '2px 6px' }}
-                    >
-                      +30s
-                    </button>
-                  )}
-                  <button className="chat-btn" onClick={toggleLoopMode} style={{ color: loopMode !== 'off' ? 'var(--accent-primary)' : 'var(--text-secondary)' }} title={loopMode === 'all' ? t('loopPlaylist') : loopMode === 'one' ? t('loopOne') : t('loopOff')}>{loopMode === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}</button>
-                  {currentSong?.isPodcast && !(isGuest && activePartyId) && (
-                    <button
-                      onClick={() => {
-                        const speeds = [0.75, 1, 1.25, 1.5, 2];
-                        const nextSpeed = speeds[(speeds.indexOf(podcastSpeed) + 1) % speeds.length];
-                        setPodcastSpeed(nextSpeed);
-                        localStorage.setItem('donpollo_podcast_speed', String(nextSpeed));
-                        if (audioRef.current) audioRef.current.playbackRate = nextSpeed;
-                      }}
-                      title={t('podcastSpeedLabel')}
-                      style={{
-                        background: 'rgba(255,255,255,0.08)', border: '1px solid var(--border-color)',
-                        color: 'var(--accent-primary)', borderRadius: '999px', padding: '2px 8px',
-                        fontSize: '11px', fontWeight: 700, cursor: 'pointer', marginLeft: '4px'
-                      }}
-                    >
-                      {podcastSpeed}x
-                    </button>
-                  )}
-                </div>
-                <div className="player-progress-container">
-                  <span className="chat-time">{formatTime(progress)}</span>
-                  <div className="chat-progress-bar" onClick={(e) => { if (isGuest && activePartyId) return; handleSeek(e); }} style={{ cursor: (isGuest && activePartyId) ? 'default' : 'pointer' }}>
-                    <div className="chat-progress-fill" style={{ width: duration ? `${(progress / duration) * 100}%` : '0%' }}>
-                      <div className="chat-progress-thumb"></div>
-                    </div>
-                  </div>
-                  <span className="chat-time">{formatTime(duration)}</span>
-                </div>
-              </div>
-              <div className="player-right">
-                {settings.showVisualizer !== false && currentSong && (
-                  <div style={{ width: '72px', height: '24px', marginRight: '6px', display: 'flex', alignItems: 'center' }} title="Audio Visualizer">
-                    <AudioVisualizer analyser={analyserNodeRef.current} isPlaying={isPlaying} variant="compact" barCount={16} height={22} />
-                  </div>
-                )}
-                <button
-                  onClick={() => {
-                    const newVal = !(settings.autoplay !== false);
-                    const nextSettings = { ...settings, autoplay: newVal };
-                    setSettings(nextSettings);
-                    localStorage.setItem('donpollo_settings', JSON.stringify(nextSettings));
-                  }}
-                  title={`${t('autoplayLabel')}: ${settings.autoplay !== false ? 'ON' : 'OFF'}`}
-                  style={{
-                    width: '34px',
-                    height: '18px',
-                    borderRadius: '999px',
-                    border: 'none',
-                    padding: '2px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    backgroundColor: settings.autoplay !== false ? 'var(--accent-primary)' : 'rgba(255, 255, 255, 0.22)',
-                    transition: 'background-color 0.2s ease',
-                    position: 'relative',
-                    flexShrink: 0,
-                  }}
-                >
-                  <span
-                    style={{
-                      width: '14px',
-                      height: '14px',
-                      borderRadius: '50%',
-                      backgroundColor: settings.autoplay !== false ? 'var(--accent-text, #000000)' : '#ffffff',
-                      color: settings.autoplay !== false ? 'var(--accent-primary)' : '#1a1a1a',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      transform: settings.autoplay !== false ? 'translateX(16px)' : 'translateX(0px)',
-                      transition: 'transform 0.2s ease',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.4)',
-                    }}
-                  >
-                    {settings.autoplay !== false ? (
-                      <Play size={8} fill="currentColor" style={{ marginLeft: '1px' }} />
-                    ) : (
-                      <Pause size={8} fill="currentColor" />
-                    )}
-                  </span>
-                </button>
-                {settings.theme !== 'minimalist' && (
-                  <button className="chat-btn" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} style={{ color: isRightSidebarOpen ? 'var(--accent-primary)' : 'var(--text-secondary)' }} title={isRightSidebarOpen ? t('btnHideSidebar') : t('btnSidebar')}>
-                    <PanelRight size={20} />
-                  </button>
-                )}
-                <button className="chat-btn" onClick={() => setIsWidgetMode(true)} title={t('btnFullscreen')}><Maximize2 size={16} /></button>
-                <div className="player-volume-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: '16px' }} title={t('btnVolume')}>
-                  <button className="chat-btn" onClick={() => setIsMuted(!isMuted)} title={isMuted || volume === 0 ? t('btnVolume') : t('btnMute')}>
-                    {isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                  </button>
-                  <input type="range" min="0" max="1" step="0.01" value={isMuted ? 0 : volume}
-                    onChange={e => { setVolume(parseFloat(e.target.value)); if (isMuted) setIsMuted(false); }}
-                    style={{ width: '80px', height: '4px', cursor: 'pointer', accentColor: 'var(--accent-primary)' }} />
-                </div>
-              </div>
-            </div>
+            <BottomPlayerBar
+              currentSong={currentSong}
+              isPlaying={isPlaying}
+              isLiked={isLiked}
+              toggleLike={toggleLike}
+              isShuffled={isShuffled}
+              toggleShuffle={toggleShuffle}
+              isGuest={isGuest}
+              activePartyId={activePartyId}
+              audioRef={audioRef}
+              progress={progress}
+              setProgress={setProgress}
+              duration={duration}
+              handlePrev={handlePrev}
+              togglePlay={togglePlay}
+              handleNext={handleNext}
+              loopMode={loopMode}
+              toggleLoopMode={toggleLoopMode}
+              currentIndex={currentIndex}
+              queueLength={queue.length}
+              podcastSpeed={podcastSpeed}
+              setPodcastSpeed={setPodcastSpeed}
+              handleSeek={handleSeek}
+              formatTime={formatTime}
+              settings={settings}
+              setSettings={setSettings}
+              analyser={analyserNodeRef.current}
+              isRightSidebarOpen={isRightSidebarOpen}
+              setIsRightSidebarOpen={setIsRightSidebarOpen}
+              setIsWidgetMode={setIsWidgetMode}
+              isMuted={isMuted}
+              setIsMuted={setIsMuted}
+              volume={volume}
+              setVolume={setVolume}
+              t={t}
+            />
           )}
         </div>
 
         {/* FRIEND ACTIVITY SIDEBAR - MINIMALIST THEME */}
         {discordUser && settings.theme === 'minimalist' && (
-          <div className={`friend-activity-section xbox-widget ${isFriendsOpen ? 'expanded' : 'collapsed'}`}>
-            <div className="xbox-widget-header" onClick={() => setIsFriendsOpen(!isFriendsOpen)}>
-              <div className="xbox-widget-header-info">
-                <div className="xbox-widget-title">{t('friends')} ({onlineUsers.length})</div>
-                {joinRequests.incoming && joinRequests.incoming.length > 0 && (
-                  <div className="xbox-widget-subtitle">{joinRequests.incoming.length} {t('pendingFriendRequest')}</div>
-                )}
-              </div>
-              <div className="xbox-widget-actions">
-                {isFriendsOpen ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
-              </div>
-            </div>
-            <div className="friend-activity-inner main-scroll">
-              <div className="sidebar-header" style={{ padding: '0 0 12px 0', borderBottom: '1px solid rgba(255,255,255,0.05)', marginBottom: '8px' }}>
-                <div className="sidebar-title" style={{ fontSize: '12px' }}>{t('friendActivityTitle')}</div>
-                <div className="sidebar-subtitle" style={{ fontSize: '11px' }}>{t('friendActivitySubtitle')}</div>
-              </div>
-
-              {collabInvites.length > 0 && (
-                <div className="join-requests-container" style={{ marginBottom: '12px', padding: '8px', backgroundColor: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: '8px' }}>
-                  <div style={{ fontSize: '11px', color: '#10b981', fontWeight: 700, marginBottom: '8px' }}>Collab Invites</div>
-                  {collabInvites.map((invite: any) => (
-                    <div key={invite.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                      <div style={{ fontSize: '12px', color: 'var(--text-primary)' }}>
-                        <strong>{invite.hostName}</strong> invited you to collaborate on <strong>{invite.playlistName}</strong>
-                      </div>
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <button onClick={async () => {
-                          await (window as any).electronAPI.respondCollabInvite(invite.id, 'accepted');
-                          setCollabInvites(prev => prev.filter(i => i.id !== invite.id));
-                          fetchPlaylists();
-                          showToast(`Joined ${invite.playlistName}!`, 'success');
-                        }} style={{ flex: 1, padding: '4px 0', backgroundColor: '#23a559', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>{t('accept') || 'Accept'}</button>
-
-                        <button onClick={async () => {
-                          await (window as any).electronAPI.respondCollabInvite(invite.id, 'rejected');
-                          setCollabInvites(prev => prev.filter(i => i.id !== invite.id));
-                        }} style={{ flex: 1, padding: '4px 0', backgroundColor: '#f23f43', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>{t('reject') || 'Reject'}</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {joinRequests.incoming && joinRequests.incoming.length > 0 && (
-                <div className="join-requests-container" style={{ marginBottom: '12px', padding: '8px', backgroundColor: 'rgba(240, 178, 50, 0.1)', border: '1px solid rgba(240, 178, 50, 0.3)', borderRadius: '8px' }}>
-                  <div style={{ fontSize: '11px', color: '#f0b232', fontWeight: 700, marginBottom: '8px' }}>{t('pendingRequests')}</div>
-                  {joinRequests.incoming.map((req: any) => (
-                    <div key={req.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                      <div style={{ fontSize: '12px', color: 'var(--text-primary)' }}>
-                        <strong>{req.guestName}</strong> {t('joinRequestReceived')}
-                      </div>
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <button onClick={async () => {
-                          await (window as any).electronAPI.respondJoinRequest(req.id, 'accepted');
-                          setJoinRequests(prev => ({ ...prev, incoming: prev.incoming.filter(r => r.id !== req.id) }));
-                        }} style={{ flex: 1, padding: '4px 0', backgroundColor: '#23a559', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>{t('accept')}</button>
-
-                        <button onClick={async () => {
-                          await (window as any).electronAPI.respondJoinRequest(req.id, 'rejected');
-                          setJoinRequests(prev => ({ ...prev, incoming: prev.incoming.filter(r => r.id !== req.id) }));
-                        }} style={{ flex: 1, padding: '4px 0', backgroundColor: '#f23f43', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>{t('reject')}</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="friend-list">
-                {(() => {
-                  const effectivePartyId = activePartyId || (discordUser && onlineUsers.some(u => u.partyId === discordUser.id) ? discordUser.id : null);
-                  const currentPartyMembers = onlineUsers.filter(u => effectivePartyId && (u.partyId === effectivePartyId || u.discordId === effectivePartyId));
-                  const otherFriends = onlineUsers.filter(u => !effectivePartyId || (u.partyId !== effectivePartyId && u.discordId !== effectivePartyId));
-
-                  const partyAvatars = [];
-                  if (effectivePartyId && discordUser) {
-                    partyAvatars.push({
-                      id: discordUser.id,
-                      url: discordUser.avatar ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png` : `https://ui-avatars.com/api/?name=${discordUser.username}`,
-                      name: discordUser.username
-                    });
-                    currentPartyMembers.forEach(u => {
-                      partyAvatars.push({
-                        id: u.discordId,
-                        url: u.avatarUrl || `https://ui-avatars.com/api/?name=${u.username}`,
-                        name: u.username
-                      });
-                    });
-                  }
-
-                  return (
-                    <>
-                      {effectivePartyId && partyAvatars.length > 0 && (
-                        <div className="friend-item current-party-block" onClick={() => setPopupPartyId(popupPartyId === effectivePartyId ? null : effectivePartyId)} style={{ flexDirection: 'row', alignItems: 'center', padding: '10px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px', position: 'relative', marginBottom: '8px', width: '100%', boxSizing: 'border-box', cursor: 'pointer' }}>
-                          <div className="party-avatars" style={{ display: 'flex', marginRight: '12px' }}>
-                            {partyAvatars.map((av, idx) => (
-                              <img
-                                key={av.id}
-                                src={av.url}
-                                alt={av.name}
-                                title={av.name}
-                                style={{
-                                  width: '28px',
-                                  height: '28px',
-                                  borderRadius: '50%',
-                                  border: '2px solid var(--background-secondary)',
-                                  marginLeft: idx === 0 ? '0' : '-10px',
-                                  zIndex: partyAvatars.length - idx,
-                                  objectFit: 'cover'
-                                }}
-                              />
-                            ))}
-                          </div>
-                          <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-                            <span style={{ fontSize: '10px', color: 'var(--accent-primary)', fontWeight: 600, marginBottom: '2px', letterSpacing: '0.5px' }}>
-                              {t('listenAlong')}
-                            </span>
-                            {currentPartyMembers.length > 0 && currentPartyMembers[0].currentSong && currentPartyMembers[0].currentSong.isPlaying ? (
-                              <div className="friend-song" style={{ fontSize: '12px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%', display: 'flex', alignItems: 'center' }} title={currentPartyMembers[0].currentSong.title}>
-                                <Music size={10} style={{ marginRight: '4px', flexShrink: 0, opacity: 0.7 }} /> {currentPartyMembers[0].currentSong.title}
-                              </div>
-                            ) : currentSong && isPlaying ? (
-                              <div className="friend-song" style={{ fontSize: '12px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%', display: 'flex', alignItems: 'center' }} title={currentSong.title}>
-                                <Music size={10} style={{ marginRight: '4px', flexShrink: 0, opacity: 0.7 }} /> {currentSong.title}
-                              </div>
-                            ) : (
-                              <div className="friend-song" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{t('browsing') || 'Browsing...'}</div>
-                            )}
-                          </div>
-                          {(isGuest || (discordUser && effectivePartyId === discordUser.id)) && (
-                            <button
-                              className="leave-party-icon-btn"
-                              onClick={async (e) => {
-                                e.stopPropagation();
-                                if (isGuest) {
-                                  setIsGuest(false);
-                                  setActivePartyId(null);
-                                  if (audioRef.current) audioRef.current.pause();
-                                  setIsPlaying(false);
-                                } else if (discordUser) {
-                                  setActivePartyId(null);
-                                  await (window as any).electronAPI?.deleteParty(discordUser.id);
-                                }
-                              }}
-                              title={t('leaveParty')}
-                              style={{ marginLeft: '8px' }}
-                            >
-                              <LogOut size={16} />
-                            </button>
-                          )}
-
-                          {popupPartyId === effectivePartyId && (
-                            <div className="party-popup-bubble" style={{ position: 'absolute', top: '100%', left: 0, width: '100%', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '8px', zIndex: 100, boxShadow: '0 4px 12px rgba(0,0,0,0.5)', marginTop: '4px', cursor: 'default' }} onClick={(e) => e.stopPropagation()}>
-                              <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', padding: '0 4px' }}>{t('partyMembers') || 'Party Members'}</div>
-                              {partyAvatars.map(u => (
-                                <div key={u.id} className="party-popup-member hover-bg" style={{ display: 'flex', alignItems: 'center', padding: '6px 4px', borderRadius: '4px', position: 'relative', cursor: 'pointer' }} onClick={() => navigate('profile', { profileId: u.id })}>
-                                  <img src={u.url} alt={u.name} style={{ width: '24px', height: '24px', borderRadius: '50%', marginRight: '8px', objectFit: 'cover' }} />
-                                  <div style={{ flex: 1, fontSize: '12px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    {u.name}
-                                    {effectivePartyId === u.id && <span style={{ fontSize: '10px', color: 'var(--accent-primary)', marginLeft: '6px' }}>({t('partyHost')})</span>}
-                                  </div>
-                                  {effectivePartyId === discordUser.id && u.id !== discordUser.id && (
-                                    <button className="kick-btn" style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '2px' }} title={t('kickUser') || 'Kick User'} onClick={(e) => {
-                                      e.stopPropagation();
-                                      setUserToKick({ id: u.id, name: u.name });
-                                    }}>
-                                      <MinusCircle size={14} />
-                                    </button>
-                                  )}
-                                </div>
-                              ))}
-                              {isGuest && (
-                                <button
-                                  style={{ width: '100%', marginTop: '8px', padding: '6px', background: 'rgba(242, 63, 67, 0.1)', color: '#f23f43', border: '1px solid rgba(242, 63, 67, 0.3)', borderRadius: '4px', fontSize: '11px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                  onClick={() => {
-                                    setIsGuest(false);
-                                    setActivePartyId(null);
-                                    setPopupPartyId(null);
-                                    if (audioRef.current) audioRef.current.pause();
-                                    setIsPlaying(false);
-                                  }}
-                                >
-                                  <LogOut size={12} style={{ marginRight: '6px' }} /> {t('leaveParty') || 'Leave Party'}
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {otherFriends.length === 0 && !effectivePartyId ? (
-                        <div style={{ color: 'var(--text-muted)', fontSize: '11px', textAlign: 'center', marginTop: '12px' }}>{t('noFriendsOnline')}</div>
-                      ) : (
-                        (() => {
-                          const groupsMap = new Map<string, any[]>();
-                          otherFriends.forEach(u => {
-                            const gId = u.partyId || u.discordId;
-                            if (!groupsMap.has(gId)) groupsMap.set(gId, []);
-                            groupsMap.get(gId)!.push(u);
-                          });
-                          const groupedFriends = Array.from(groupsMap.values());
-
-                          return groupedFriends.map(group => {
-                            if (group.length > 1) {
-                              const hostUser = group.find(u => u.discordId === (group[0].partyId || group[0].discordId)) || group[0];
-                              const targetId = hostUser.discordId;
-
-                              return (
-                                <div key={`party-${targetId}`} className="friend-item current-party-block" onClick={() => setPopupPartyId(popupPartyId === targetId ? null : targetId)} style={{ flexDirection: 'row', alignItems: 'center', padding: '10px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px', position: 'relative', marginBottom: '8px', width: '100%', boxSizing: 'border-box', cursor: 'pointer' }}>
-                                  <div className="party-avatars" style={{ display: 'flex', marginRight: '12px' }}>
-                                    {group.map((u, idx) => (
-                                      <img
-                                        key={u.discordId}
-                                        src={u.avatarUrl || `https://ui-avatars.com/api/?name=${u.username}`}
-                                        alt={u.username}
-                                        title={u.username}
-                                        style={{
-                                          width: '28px',
-                                          height: '28px',
-                                          borderRadius: '50%',
-                                          border: '2px solid var(--background-secondary)',
-                                          marginLeft: idx === 0 ? '0' : '-10px',
-                                          zIndex: group.length - idx,
-                                          objectFit: 'cover'
-                                        }}
-                                      />
-                                    ))}
-                                  </div>
-                                  <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-                                    <span style={{ fontSize: '10px', color: 'var(--accent-primary)', fontWeight: 600, marginBottom: '2px', letterSpacing: '0.5px' }}>
-                                      {t('listenAlong')}
-                                    </span>
-                                    {group[0].currentSong && group[0].currentSong.isPlaying ? (
-                                      <div className="friend-song" style={{ fontSize: '12px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%', display: 'flex', alignItems: 'center' }} title={group[0].currentSong.title}>
-                                        <Music size={10} style={{ marginRight: '4px', flexShrink: 0, opacity: 0.7 }} /> {group[0].currentSong.title}
-                                      </div>
-                                    ) : (
-                                      <div className="friend-song" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{t('browsing') || 'Browsing...'}</div>
-                                    )}
-                                  </div>
-                                  <button
-                                    className="join-party-icon-btn"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      simulateLoading(async () => {
-                                        if (hostUser.status === 'idle') {
-                                          const success = await (window as any).electronAPI.sendJoinRequest(targetId, discordUser.id, discordUser.global_name || discordUser.username);
-                                          if (success) showToast(t('joinRequestSent'), 'success');
-                                        } else if (hostUser.status !== 'dnd') {
-                                          setActivePartyId(targetId);
-                                          setIsGuest(true);
-                                          showToast(`${t('nowListeningWith')} party...`, 'success');
-                                        }
-                                      });
-                                    }}
-                                    title={hostUser.status === 'idle' ? t('askToJoin') : t('listenAlong')}
-                                    style={{ marginLeft: '8px', cursor: hostUser.status === 'dnd' ? 'not-allowed' : 'pointer' }}
-                                    disabled={hostUser.status === 'dnd'}
-                                  >
-                                    <Headphones size={16} style={{ opacity: hostUser.status === 'dnd' ? 0.5 : 1 }} />
-                                  </button>
-
-                                  {popupPartyId === targetId && (
-                                    <div className="party-popup-bubble" style={{ position: 'absolute', top: '100%', left: 0, width: '100%', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '8px', zIndex: 100, boxShadow: '0 4px 12px rgba(0,0,0,0.5)', marginTop: '4px', cursor: 'default' }} onClick={(e) => e.stopPropagation()}>
-                                      <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', padding: '0 4px' }}>{t('partyMembers') || 'Party Members'}</div>
-                                      {group.map(u => (
-                                        <div key={u.discordId} className="party-popup-member hover-bg" style={{ display: 'flex', alignItems: 'center', padding: '6px 4px', borderRadius: '4px', position: 'relative', cursor: 'pointer' }} onClick={() => navigate('profile', { profileId: u.discordId })}>
-                                          <img src={u.avatarUrl || getDefaultDiscordAvatar(u.discordId, u.username)} alt={u.username} style={{ width: '24px', height: '24px', borderRadius: '50%', marginRight: '8px', objectFit: 'cover' }} onError={(e) => handleAvatarError(e, u.discordId, u.username)} />
-                                          <div style={{ flex: 1, fontSize: '12px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                            {u.username}
-                                            {targetId === u.discordId && <span style={{ fontSize: '10px', color: 'var(--accent-primary)', marginLeft: '6px' }}>({t('partyHost')})</span>}
-                                          </div>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            } else {
-                              const user = group[0];
-                              return (
-                                <div key={user.discordId} className="friend-item" onClick={() => { navigate('profile', { profileId: user.discordId }); }} style={{ cursor: 'pointer' }}>
-                                  <div className="friend-avatar-container" style={{ position: 'relative' }}>
-                                    <img src={user.avatarUrl || getDefaultDiscordAvatar(user.discordId, user.username)} alt={user.username} className="friend-avatar" onError={(e) => handleAvatarError(e, user.discordId, user.username)} />
-                                    <div className={`status-dot-avatar status-dot ${user.status || 'online'}`}></div>
-                                    {user.customStatus && (
-                                      <>
-                                        <div className="friend-thought-badge" title={user.customStatus}>
-                                          <MessageSquare size={10} color="var(--accent-primary)" />
-                                        </div>
-                                        <div className="friend-cloud-popover">
-                                          {user.customStatus}
-                                        </div>
-                                      </>
-                                    )}
-                                  </div>
-                                  <div className="friend-info">
-                                    <div className="friend-name" style={{ display: 'flex', alignItems: 'center' }}>
-                                      {user.username}
-                                      {user.platform === 'mobile' && (
-                                        <div className="mobile-tooltip-container" onClick={(e) => e.stopPropagation()}>
-                                          <Smartphone size={12} color="var(--text-muted)" />
-                                          <div className="mobile-tooltip-text">{t('playingOnMobile') || 'Playing on Mobile'}</div>
-                                        </div>
-                                      )}
-                                    </div>
-                                    {user.currentSong && user.currentSong.isPlaying ? (
-                                      <>
-                                        <div className="friend-song" title={user.currentSong.title} style={{ display: 'flex', alignItems: 'center' }}><Music size={10} style={{ marginRight: '4px', flexShrink: 0, opacity: 0.7 }} /> {user.currentSong.title}</div>
-                                        {user.status !== 'dnd' && (
-                                          <button className="listen-along-btn" onClick={(e) => {
-                                            e.stopPropagation();
-                                            simulateLoading(async () => {
-                                              if (user.status === 'idle') {
-                                                const success = await (window as any).electronAPI.sendJoinRequest(user.partyId || user.discordId, discordUser.id, discordUser.global_name || discordUser.username);
-                                                if (success) {
-                                                  showToast(t('joinRequestSent'), 'success');
-                                                }
-                                              } else {
-                                                setActivePartyId(user.partyId || user.discordId);
-                                                setIsGuest(true);
-                                                showToast(`${t('nowListeningWith')} ${user.username}...`, 'success');
-                                              }
-                                            });
-                                          }}><Headphones size={12} style={{ marginRight: '4px' }} /> {user.status === 'idle' ? t('askToJoin') : t('listenAlong')}</button>
-                                        )}
-                                        {user.status === 'dnd' && (
-                                          <button className="listen-along-btn" disabled style={{ opacity: 0.5, cursor: 'not-allowed' }} onClick={(e) => e.stopPropagation()}>
-                                            <Headphones size={12} style={{ marginRight: '4px' }} /> {t('joinDisabled')}
-                                          </button>
-                                        )}
-                                      </>
-                                    ) : (
-                                      <div className="friend-song" style={{ color: 'var(--text-muted)' }}>{t('browsing') || 'Browsing...'}</div>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            }
-                          });
-                        })()
-                      )}
-                    </>
-                  );
-                })()}
-              </div>
-            </div>
-          </div>
+          <FriendActivityPanel
+            variant="minimalist"
+            t={t}
+            discordUser={discordUser}
+            onlineUsers={onlineUsers}
+            collabInvites={collabInvites}
+            setCollabInvites={setCollabInvites}
+            fetchPlaylists={fetchPlaylists}
+            joinRequests={joinRequests}
+            setJoinRequests={setJoinRequests}
+            activePartyId={activePartyId}
+            setActivePartyId={setActivePartyId}
+            popupPartyId={popupPartyId}
+            setPopupPartyId={setPopupPartyId}
+            isGuest={isGuest}
+            setIsGuest={setIsGuest}
+            currentSong={currentSong}
+            isPlaying={isPlaying}
+            setIsPlaying={setIsPlaying}
+            audioRef={audioRef}
+            setUserToKick={setUserToKick}
+            navigate={navigate}
+            getDefaultDiscordAvatar={getDefaultDiscordAvatar}
+            handleAvatarError={handleAvatarError}
+            showToast={showToast}
+            simulateLoading={simulateLoading}
+            isFriendsOpen={isFriendsOpen}
+            setIsFriendsOpen={setIsFriendsOpen}
+            onJoinParty={joinPartyAsGuest}
+            onLeaveParty={leaveCurrentParty}
+            onHostAcceptGuest={markHostAcceptedGuest}
+          />
         )}
 
         {/* RIGHT SIDEBAR */}
-        <div className={`right-sidebar ${!isRightSidebarOpen && settings.theme !== 'minimalist' ? 'closed' : ''} ${settings.theme === 'minimalist' ? 'xbox-widget left-widget ' + (isRightSidebarOpen ? 'expanded' : 'collapsed') : ''}`} style={rightSidebarMode === 'lyrics' && currentSong ? {
-          backgroundImage: `url(${getCleanThumbnail(currentSong.thumbnail) || getHighResImage(currentSong.cover)})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          position: settings.theme === 'minimalist' ? 'fixed' : 'relative'
-        } : undefined}>
-          {settings.theme === 'minimalist' && (
-            <div className="xbox-widget-header" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} style={{ position: 'relative', zIndex: 1, borderBottom: isRightSidebarOpen ? '1px solid rgba(255,255,255,0.05)' : 'none' }}>
-              <div className="xbox-widget-header-info">
-                <div className="xbox-widget-title">{rightSidebarMode === 'lyrics' ? t('lyricsPanel') : rightSidebarMode === 'trending' ? t('soundMapTrendingIn') || 'Trending' : t('queue')}</div>
-                {currentSong && <div className="xbox-widget-subtitle">{currentSong.title}</div>}
-              </div>
-              <div className="xbox-widget-actions">
-                <button style={{ background: 'none', border: 'none', color: rightSidebarMode === 'queue' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer', marginRight: '8px' }} onClick={(e) => { e.stopPropagation(); setRightSidebarMode('queue'); }} title="Queue">
-                  <ListMusic size={16} />
-                </button>
-                <button style={{ background: 'none', border: 'none', color: rightSidebarMode === 'lyrics' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer', marginRight: '8px' }} onClick={(e) => { e.stopPropagation(); setRightSidebarMode('lyrics'); }} title="Lyrics">
-                  <Mic2 size={16} />
-                </button>
-                {isRightSidebarOpen ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
-              </div>
-            </div>
-          )}
-
-          {rightSidebarMode === 'lyrics' && currentSong && (
-            <div className="right-sidebar-overlay" style={{
-              position: 'absolute',
-              top: 0, left: 0, right: 0, bottom: 0,
-              backgroundColor: 'rgba(30, 31, 34, 0.5)',
-              backdropFilter: 'blur(80px)',
-              WebkitBackdropFilter: 'blur(80px)',
-              zIndex: 0
-            }}></div>
-          )}
-          {settings.theme !== 'minimalist' && (
-            <div className="sidebar-header" style={{ position: 'relative', zIndex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                {rightSidebarMode === 'trending' && trendingCountry && (
-                  <img src={`https://flagcdn.com/w40/${trendingCountry.code.toLowerCase()}.png`} alt="Flag" style={{ width: '32px', borderRadius: '4px', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }} />
-                )}
-                <div>
-                  <div className="sidebar-title">{rightSidebarMode === 'lyrics' ? t('lyricsPanel') : rightSidebarMode === 'trending' ? t('soundMapTrendingIn') || 'Trending in' : t('queue')}</div>
-                  <div className="sidebar-subtitle">
-                    {rightSidebarMode === 'lyrics' ? (currentSong ? currentSong.title : 'No song') : rightSidebarMode === 'trending' ? (trendingCountry ? trendingCountry.name : 'Select a country') : `${Math.max(0, queue.length - Math.max(0, currentIndex))} ${t('songs')} • ${formatTime(queue.slice(Math.max(0, currentIndex)).reduce((acc, s) => acc + (s.duration || 0), 0))}`}
-                  </div>
-                </div>
-              </div>
-              <div className="sidebar-actions">
-                <button style={{ background: 'none', border: 'none', color: rightSidebarMode === 'queue' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer' }} onClick={() => setRightSidebarMode('queue')} title="Queue">
-                  <ListMusic size={18} />
-                </button>
-                <button style={{ background: 'none', border: 'none', color: rightSidebarMode === 'lyrics' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer' }} onClick={() => setRightSidebarMode('lyrics')} title="Lyrics">
-                  <Mic2 size={18} />
-                </button>
-                <button style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', marginLeft: '8px' }} onClick={() => setIsRightSidebarOpen(false)} title="Tutup">
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {rightSidebarMode === 'lyrics' ? (
-            <div className="lyrics-mode" style={{ position: 'relative', zIndex: 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '1px' }}>Sync</div>
-                  <button
-                    onClick={() => setShowRomanized(!showRomanized)}
-                    style={{
-                      background: showRomanized ? 'var(--accent-primary)' : 'transparent',
-                      border: '1px solid var(--accent-primary)',
-                      color: showRomanized ? (settings.theme === 'minimalist' ? 'black' : 'white') : 'var(--accent-primary)',
-                      fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600
-                    }}
-                    title="Toggle Romanization"
-                  >
-                    A/文
-                  </button>
-                  <div style={{ position: 'relative' }}>
-                    <button
-                      onClick={() => setShowLyricTranslation(prev => !prev)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setShowSidebarLyricsLangMenu(prev => !prev);
-                      }}
-                      style={{
-                        background: showLyricTranslation ? 'var(--accent-primary)' : 'transparent',
-                        border: '1px solid var(--accent-primary)',
-                        color: showLyricTranslation ? (settings.theme === 'minimalist' ? 'black' : 'white') : 'var(--accent-primary)',
-                        fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
-                        display: 'inline-flex', alignItems: 'center', gap: '3px'
-                      }}
-                      title={`${t('translateLyrics')} (Klik kanan: pilih bahasa)`}
-                    >
-                      <Languages size={11} />
-                    </button>
-                    <button
-                      onClick={() => (window as any).electronAPI?.toggleLyricsOverlay?.()}
-                      style={{
-                        background: isLyricsOverlayOpen ? 'var(--accent-primary)' : 'transparent',
-                        border: '1px solid var(--accent-primary)',
-                        color: isLyricsOverlayOpen ? (settings.theme === 'minimalist' ? 'black' : 'white') : 'var(--accent-primary)',
-                        fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
-                        display: 'inline-flex', alignItems: 'center', gap: '3px'
-                      }}
-                      title="Floating Lyrics Overlay (Ctrl+Shift+L)"
-                    >
-                      <Subtitles size={11} />
-                    </button>
-                    {currentSong && !currentSong.isPodcast && (
-                      <button
-                        onClick={() => setShowWordLyricsEditor(true)}
-                        style={{
-                          position: 'relative',
-                          background: 'transparent',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-secondary)',
-                          fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
-                          display: 'inline-flex', alignItems: 'center', gap: '3px'
-                        }}
-                        title="Contribute Word-Synced Lyrics"
-                      >
-                        <PenLine size={11} />
-                        {isLyricsQaAdmin && pendingLyricsQaCount > 0 && (
-                          <span style={{ background: '#EF4444', color: '#fff', fontSize: '9px', borderRadius: '999px', padding: '0 4px', lineHeight: '13px', fontWeight: 800 }}>
-                            {pendingLyricsQaCount}
-                          </span>
-                        )}
-                      </button>
-                    )}
-                    {isLyricsOverlayOpen && (
-                      <button
-                        onClick={() => (window as any).electronAPI?.setLyricsOverlayLock?.(!isLyricsOverlayLocked)}
-                        style={{
-                          background: !isLyricsOverlayLocked ? '#F59E0B' : 'transparent',
-                          border: `1px solid ${!isLyricsOverlayLocked ? '#F59E0B' : 'var(--border-color)'}`,
-                          color: !isLyricsOverlayLocked ? '#111' : 'var(--text-secondary)',
-                          fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
-                          display: 'inline-flex', alignItems: 'center', gap: '3px'
-                        }}
-                        title={isLyricsOverlayLocked ? 'Unlock Overlay to Move/Resize (Ctrl+Shift+K)' : 'Lock Overlay Click-Through (Ctrl+Shift+K)'}
-                      >
-                        {isLyricsOverlayLocked ? <Lock size={11} /> : <Unlock size={11} />}
-                      </button>
-                    )}
-                    {showSidebarLyricsLangMenu && (
-                      <div
-                        onMouseLeave={() => setShowSidebarLyricsLangMenu(false)}
-                        style={{
-                          position: 'absolute',
-                          top: 'calc(100% + 6px)',
-                          left: 0,
-                          minWidth: '145px',
-                          background: 'var(--bg-secondary)',
-                          border: '1px solid var(--border-color)',
-                          borderRadius: '10px',
-                          padding: '4px',
-                          boxShadow: '0 10px 28px rgba(0,0,0,0.45)',
-                          zIndex: 50,
-                        }}
-                      >
-                        {[
-                          { code: 'auto', label: t('lyricsLangAuto') || 'Auto' },
-                          { code: 'id', label: 'Indonesia' },
-                          { code: 'en', label: 'English' },
-                          { code: 'ja', label: '日本語' },
-                          { code: 'ko', label: '한국어' },
-                          { code: 'es', label: 'Español' },
-                          { code: 'fr', label: 'Français' },
-                        ].map(opt => {
-                          const active = (settings.lyricsTargetLang || 'auto') === opt.code;
-                          return (
-                            <div
-                              key={opt.code}
-                              onClick={() => {
-                                handleChangeLyricsTargetLang(opt.code);
-                                setShowSidebarLyricsLangMenu(false);
-                              }}
-                              style={{
-                                padding: '6px 10px',
-                                borderRadius: '6px',
-                                fontSize: '11.5px',
-                                color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
-                                fontWeight: active ? 700 : 500,
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                background: active ? 'rgba(255,255,255,0.06)' : 'transparent',
-                              }}
-                            >
-                              <span>{opt.label}</span>
-                              {active && <Check size={12} />}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: '4px', backgroundColor: 'var(--bg-card)', padding: '4px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
-                  <button onClick={() => updateAndSaveLyricsOffset(-0.5)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '11px', padding: '4px 8px', borderRadius: '8px', cursor: 'pointer' }}>-0.5s</button>
-                  <div
-                    onClick={() => updateAndSaveLyricsOffset(0, true)}
-                    title={t('resetOffsetTooltip')}
-                    style={{ backgroundColor: 'var(--accent-primary)', color: settings.theme === 'minimalist' ? 'black' : 'white', fontSize: '11px', fontWeight: 'bold', padding: '4px 12px', borderRadius: '8px', display: 'flex', alignItems: 'center', cursor: 'pointer' }}
-                  >
-                    {lyricsOffset}s
-                  </div>
-                  <button onClick={() => updateAndSaveLyricsOffset(0.5)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '11px', padding: '4px 8px', borderRadius: '8px', cursor: 'pointer' }}>+0.5s</button>
-                </div>
-              </div>
-              <div className="lyrics-container" ref={sidebarLyricsRef} onWheel={handleUserScroll} onTouchMove={handleUserScroll} onMouseDown={handleUserScroll}>
-                {lyricsData ? (
-                  lyricsData.map((line, i) => {
-                    const nextLineTime = i < lyricsData.length - 1 ? lyricsData[i + 1].time : duration;
-                    const effectiveProgress = progress - lyricsOffset;
-                    const isActive = effectiveProgress >= line.time && effectiveProgress < nextLineTime;
-                    if (line.isInstrumental) {
-                      const timeLeft = nextLineTime - effectiveProgress;
-                      return (
-                        <div key={i} data-lyric-idx={i} className={`lyrics-line instrumental ${isActive ? 'active' : 'inactive'}`} onClick={() => jumpToLyric(line.time)}>
-                          <span className={`instrumental-dot ${isActive && timeLeft <= 3 ? 'lit' : ''}`}>•</span>
-                          <span className={`instrumental-dot ${isActive && timeLeft <= 2 ? 'lit' : ''}`}>•</span>
-                          <span className={`instrumental-dot ${isActive && timeLeft <= 1 ? 'lit' : ''}`}>•</span>
-                        </div>
-                      );
-                    }
-                    const transLine = showLyricTranslation && translatedLyrics?.[i];
-                    const displayLineText = showRomanized && line.romanizedText ? line.romanizedText : line.text;
-                    const hasRealWords = Boolean(line.words && line.words.length > 0 && !(showRomanized && line.romanizedText));
-                    return (
-                      <div key={i} data-lyric-idx={i} className={`lyrics-line ${isActive ? 'active' : 'inactive'}`} onClick={() => jumpToLyric(line.time)}>
-                        <div>
-                          {isActive && hasRealWords ? (
-                            <KaraokeLine
-                              text={displayLineText}
-                              lineStartTime={line.time}
-                              lineEndTime={nextLineTime}
-                              currentTime={effectiveProgress}
-                              isPlaying={isPlaying}
-                              enhancedWords={line.words}
-                              activeColor={settings.theme === 'minimalist' ? '#111111' : '#FFFFFF'}
-                              inactiveColor={settings.theme === 'minimalist' ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.36)'}
-                            />
-                          ) : (
-                            displayLineText
-                          )}
-                        </div>
-                        {transLine && (
-                          <div style={{ fontSize: '0.76em', opacity: 0.72, marginTop: '3px', fontWeight: 400 }}>{transLine}</div>
-                        )}
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div style={{ textAlign: 'center', color: 'var(--text-secondary)', marginTop: '40px', fontSize: '14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                    <span>{plainLyrics}</span>
-                    {currentSong && (plainLyrics === t('lyricsNotFound') || plainLyrics === t('lyricsFailed')) && (
-                      <button
-                        onClick={() => setShowWordLyricsEditor(true)}
-                        style={{
-                          background: 'var(--bg-card)',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-primary)',
-                          borderRadius: '10px',
-                          padding: '8px 14px',
-                          fontSize: '12.5px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                        }}
-                      >
-                        <Upload size={14} /> Import .lrc / Buat Lirik
-                      </button>
-                    )}
-                  </div>
-                )}
-                {lyricsContributor && lyricsData && lyricsData.length > 0 && (
-                  <div style={{ marginTop: '24px', paddingTop: '14px', borderTop: '1px solid var(--border-color)', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', letterSpacing: '0.2px' }}>
-                    ✦ {t('wordSyncedBy')} <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>{lyricsContributor}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : rightSidebarMode === 'trending' ? (
-            <div className="queue-list" style={{ overflowY: 'auto', padding: '16px' }}>
-              {isTrendingLoading ? (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-secondary)' }}>
-                  <Loader2 size={32} className="spinning" style={{ marginBottom: '16px', color: 'var(--accent-primary)' }} />
-                  <p>{t('soundMapLoading')}</p>
-                </div>
-              ) : trendingError ? (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-secondary)', textAlign: 'center' }}>
-                  <Music size={48} style={{ opacity: 0.2, marginBottom: '16px' }} />
-                  <p>{trendingError}</p>
-                </div>
-              ) : trendingSongs.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ marginBottom: '8px' }}>
-                    <button
-                      className="btn-primary pop-in-anim"
-                      style={{ width: '100%', padding: '10px 16px', fontSize: '13px', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', background: 'var(--accent-primary)', color: 'white', border: 'none', cursor: 'pointer', fontWeight: 600, boxShadow: '0 4px 12px rgba(0,0,0,0.2)' }}
-                      onClick={() => startPlayingFromList(trendingSongs, 0)}
-                    >
-                      <Play size={14} fill="currentColor" /> {t('playAll')}
-                    </button>
-                  </div>
-                  {trendingSongs.map((song, i) => (
-                    <div
-                      key={i}
-                      className={`suggestion-item pop-in-anim`}
-                      onClick={() => playSingleSong(song)}
-                      onContextMenu={(e) => handleContextMenu(e, song)}
-                      draggable={true}
-                      onDragStart={(e) => { setDraggedGlobalSong(song); applyDragGhost(e, song); }}
-                      onDragEnd={(e) => { setDraggedGlobalSong(null); (e.currentTarget as HTMLElement).classList.remove('dragging-origin'); }}
-                      style={{
-                        borderRadius: '8px',
-                        padding: '8px 12px',
-                        background: 'rgba(255,255,255,0.03)',
-                        animationDelay: `${(i + 1) * 0.05}s`
-                      }}
-                    >
-                      <div style={{ width: '24px', textAlign: 'center', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
-                        {i + 1}
-                      </div>
-                      <div className="suggestion-thumb">
-                        <img src={song.cover} alt={song.title} />
-                      </div>
-                      <div className="suggestion-info">
-                        <div className="suggestion-title">{song.title}</div>
-                        <div className="suggestion-artist">{song.artist}</div>
-                      </div>
-                      <div className="suggestion-actions" style={{ display: 'flex' }}>
-                        <button className="suggestion-btn" style={{ opacity: 1 }}>
-                          <Play size={14} fill="currentColor" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ textAlign: 'center', color: 'var(--text-secondary)', marginTop: '40px', fontSize: '14px' }}>
-                  {t('soundMapSelectCountry')}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="queue-list"
-              onDragOver={(e) => {
-                if (draggedGlobalSong) {
-                  e.preventDefault();
-                  setDragOverQueueList(true);
-                }
-              }}
-              onDragLeave={() => setDragOverQueueList(false)}
-              onDrop={async () => {
-                if (draggedGlobalSong) {
-                  if (isGuest && activePartyId) {
-                    await (window as any).electronAPI.sendQueueRequest(activePartyId, discordUser?.id, discordUser?.global_name || discordUser?.username, draggedGlobalSong);
-                    showToast(`Berhasil meminta Host untuk menambahkan "${draggedGlobalSong.title}" ke antrean!`, 'success');
-                  } else {
-                    const augSong = augmentSongWithUser(draggedGlobalSong);
-                    setQueue(prev => [...prev, augSong]);
-                    setOriginalQueue(prev => [...prev, augSong]);
-                    if (currentIndex === -1) {
-                      setCurrentIndex(0);
-                      executePlay(augSong);
-                    } else {
-                      showToast(t('toastAddedToQueue'));
-                    }
-                  }
-                  setDraggedGlobalSong(null);
-                  setDragOverQueueList(false);
-                }
-              }}
-              style={{ border: dragOverQueueList ? '2px dashed var(--accent-primary)' : '2px solid transparent', background: dragOverQueueList ? 'rgba(255,255,255,0.05)' : 'transparent', boxSizing: 'border-box', transition: 'all 0.2s' }}
-            >
-              {queue.length - Math.max(0, currentIndex) <= 0 ? (
-                <div style={{ color: 'var(--text-secondary)', fontSize: '13px', textAlign: 'center', marginTop: '32px' }}>{t('emptyQueue')}</div>
-              ) : (
-                <>
-                  {queue.map((song, idx) => {
-                    if (idx < currentIndex) return null;
-                    const isPlayingNow = currentSong?.id === song.id;
-                    return (
-                      <div key={idx} className={`queue-item ${isPlayingNow ? 'playing' : ''}`}
-                        draggable={!isPlayingNow && !(isGuest && activePartyId)}
-                        onDragStart={(e) => {
-                          setDraggedQueueIdx(idx);
-                          e.dataTransfer.effectAllowed = 'move';
-                        }}
-                        onDragEnter={() => {
-                          if (draggedQueueIdx === null || isPlayingNow) return;
-                          setDragOverQueueIdx(idx);
-                        }}
-                        onDragEnd={() => {
-                          if (draggedQueueIdx !== null && dragOverQueueIdx !== null && draggedQueueIdx !== dragOverQueueIdx) {
-                            setQueue(prev => {
-                              const newQ = [...prev];
-                              const draggedItem = newQ[draggedQueueIdx];
-                              newQ.splice(draggedQueueIdx, 1);
-                              newQ.splice(dragOverQueueIdx, 0, draggedItem);
-                              setOriginalQueue(newQ);
-                              return newQ;
-                            });
-
-                            setCurrentIndex(prev => {
-                              if (prev === draggedQueueIdx) {
-                                return dragOverQueueIdx;
-                              } else if (draggedQueueIdx < prev && dragOverQueueIdx >= prev) {
-                                return prev - 1;
-                              } else if (draggedQueueIdx > prev && dragOverQueueIdx <= prev) {
-                                return prev + 1;
-                              }
-                              return prev;
-                            });
-                          }
-                          setDraggedQueueIdx(null);
-                          setDragOverQueueIdx(null);
-                        }}
-                        onDragOver={(e) => e.preventDefault()}
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', opacity: draggedQueueIdx === idx ? 0.5 : 1, borderTop: dragOverQueueIdx === idx && dragOverQueueIdx < draggedQueueIdx! ? '2px solid var(--accent-primary)' : 'none', borderBottom: dragOverQueueIdx === idx && dragOverQueueIdx > draggedQueueIdx! ? '2px solid var(--accent-primary)' : 'none', transition: 'all 0.2s' }}>
-                        <div style={{ display: 'flex', flex: 1, alignItems: 'center', gap: '12px', cursor: (isGuest && activePartyId) ? 'default' : 'pointer', minWidth: 0 }} onClick={() => { if (isGuest && activePartyId) return; setCurrentIndex(idx); executePlay(song); }}>
-                          <img src={(getCleanThumbnail(song.thumbnail) || getHighResImage(song.cover))} alt={song.title} style={{ width: '40px', height: '40px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }} />
-                          <div style={{ flex: 1, overflow: 'hidden', minWidth: 0 }}>
-                            <div title={song.title} style={{ fontSize: "13px", fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{song.title}</span>
-                              {song.isAutoplay && (
-                                <span style={{ fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '4px', background: 'rgba(255,255,255,0.08)', color: 'var(--accent-primary)', flexShrink: 0 }}>{t('autoplayBadge')}</span>
-                              )}
-                            </div>
-                            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{song.artist}</div>
-                          </div>
-                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', flexShrink: 0 }}>{formatTime(song.duration)}</div>
-                        </div>
-
-                        {song.addedBy && !!(activePartyId || (discordUser && onlineUsers.some(u => u.partyId === discordUser.id))) && (
-                          <div className="queue-added-by" style={{ marginLeft: '4px', flexShrink: 0 }} title={`${t('addedByUser')} ${song.addedBy.name}`}>
-                            <img src={song.addedBy.avatarUrl || getDefaultDiscordAvatar(song.addedBy.id, song.addedBy.name)} alt={song.addedBy.name} style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border-color)' }} onError={(e) => handleAvatarError(e, song.addedBy.id, song.addedBy.name)} />
-                          </div>
-                        )}
-
-                        {!isPlayingNow && !(isGuest && activePartyId) && (
-                          <button
-                            className="queue-remove-btn"
-                            style={{
-                              background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px', flexShrink: 0
-                            }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setQueue(prev => {
-                                const newQ = [...prev];
-                                newQ.splice(idx, 1);
-                                setOriginalQueue(newQ);
-                                return newQ;
-                              });
-                            }}
-                            onMouseEnter={(e) => e.currentTarget.style.color = 'var(--accent-primary)'}
-                            onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-muted)'}
-                          >
-                            <X size={16} />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                  {queue.length > 0 && !(isGuest && activePartyId) && (
-                    <div className="clear-queue" onClick={() => setShowClearQueueConfirm(true)}>{t('clearQueue')}</div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </div>
+        <RightSidebar
+          isRightSidebarOpen={isRightSidebarOpen}
+          setIsRightSidebarOpen={setIsRightSidebarOpen}
+          rightSidebarMode={rightSidebarMode}
+          setRightSidebarMode={setRightSidebarMode}
+          settings={settings}
+          currentSong={currentSong}
+          isPlaying={isPlaying}
+          progress={progress}
+          duration={duration}
+          queue={queue}
+          setQueue={setQueue}
+          setOriginalQueue={setOriginalQueue}
+          currentIndex={currentIndex}
+          setCurrentIndex={setCurrentIndex}
+          executePlay={executePlay}
+          startPlayingFromList={startPlayingFromList}
+          playSingleSong={playSingleSong}
+          handleContextMenu={handleContextMenu}
+          handleQueueContextMenu={handleQueueContextMenu}
+          formatTime={formatTime}
+          lyricsData={lyricsData}
+          plainLyrics={plainLyrics}
+          lyricsOffset={lyricsOffset}
+          updateAndSaveLyricsOffset={updateAndSaveLyricsOffset}
+          lyricsContributor={lyricsContributor}
+          showRomanized={showRomanized}
+          setShowRomanized={setShowRomanized}
+          showLyricTranslation={showLyricTranslation}
+          setShowLyricTranslation={setShowLyricTranslation}
+          translatedLyrics={translatedLyrics}
+          showSidebarLyricsLangMenu={showSidebarLyricsLangMenu}
+          setShowSidebarLyricsLangMenu={setShowSidebarLyricsLangMenu}
+          handleChangeLyricsTargetLang={handleChangeLyricsTargetLang}
+          isLyricsOverlayOpen={isLyricsOverlayOpen}
+          isLyricsOverlayLocked={isLyricsOverlayLocked}
+          setShowWordLyricsEditor={setShowWordLyricsEditor}
+          isLyricsQaAdmin={isLyricsQaAdmin}
+          pendingLyricsQaCount={pendingLyricsQaCount}
+          sidebarLyricsRef={sidebarLyricsRef}
+          handleUserScroll={handleUserScroll}
+          jumpToLyric={jumpToLyric}
+          trendingCountry={trendingCountry}
+          isTrendingLoading={isTrendingLoading}
+          trendingError={trendingError}
+          trendingSongs={trendingSongs}
+          draggedGlobalSong={draggedGlobalSong}
+          setDraggedGlobalSong={setDraggedGlobalSong}
+          dragOverQueueList={dragOverQueueList}
+          setDragOverQueueList={setDragOverQueueList}
+          draggedQueueIdx={draggedQueueIdx}
+          setDraggedQueueIdx={setDraggedQueueIdx}
+          dragOverQueueIdx={dragOverQueueIdx}
+          setDragOverQueueIdx={setDragOverQueueIdx}
+          isGuest={isGuest}
+          activePartyId={activePartyId}
+          discordUser={discordUser}
+          onlineUsers={onlineUsers}
+          augmentSongWithUser={augmentSongWithUser}
+          getDefaultDiscordAvatar={getDefaultDiscordAvatar}
+          handleAvatarError={handleAvatarError}
+          setShowClearQueueConfirm={setShowClearQueueConfirm}
+          showToast={showToast}
+          t={t}
+        />
       </div>
 
       {/* RIGHT SIDEBAR */}
@@ -8107,17 +6995,6 @@ function App() {
             <Download size={22} />
             <span>{t('downloads')}</span>
           </button>
-          {isLyricsQaAdmin && (
-            <button
-              className={`vibrant-nav-btn ${activePage === 'qa-review' ? 'active' : ''}`}
-              onClick={() => navigate('qa-review')}
-              title={t('qaReview')}
-              style={{ position: 'relative' }}
-            >
-              <ShieldCheck size={22} />
-              <span>{t('qaReview')}{pendingLyricsQaCount > 0 ? ` (${pendingLyricsQaCount})` : ''}</span>
-            </button>
-          )}
           <button
             className={`vibrant-nav-btn ${activePage === 'settings' ? 'active' : ''}`}
             onClick={() => navigate('settings')}
@@ -8151,6 +7028,7 @@ function App() {
             isQaAdmin={isLyricsQaAdmin}
             onQaCountChange={(cnt) => setPendingLyricsQaCount(cnt)}
             onPublished={(newLines) => {
+              romanizedReqIdRef.current = -1;
               setLyricsData(newLines);
               setLyricsContributor(discordUser?.username || 'Community');
             }}
@@ -8198,63 +7076,103 @@ function App() {
         t={t}
       />
       {contextMenu && (() => {
+        const isQueueMenu = contextMenu.mode === 'queue';
         const left = Math.max(10, Math.min(contextMenu.x, window.innerWidth - 230));
-        const top = Math.max(10, Math.min(contextMenu.y, window.innerHeight - 260));
+        const top = Math.max(10, Math.min(contextMenu.y, window.innerHeight - (isQueueMenu ? 130 : 260)));
         return (
           <div className="context-menu" style={{ left: `${left}px`, top: `${top}px`, position: 'fixed', zIndex: 9999 }}>
-            {!(isGuest && activePartyId) && (
-              <div className="context-menu-item" onClick={() => {
-                const newQ = [...queue];
-                const augSong = augmentSongWithUser(contextMenu.song);
-                newQ.splice(currentIndex + 1, 0, augSong);
-                setQueue(newQ);
-                setOriginalQueue(newQ);
-                showToast(t('toastPlayNext'));
-              }}>
-                <Play size={16} /> {t('playNext')}
-              </div>
-            )}
-            <div className="context-menu-item" onClick={async () => {
-              if (isGuest && activePartyId) {
-                await (window as any).electronAPI.sendQueueRequest(activePartyId, discordUser?.id, discordUser?.global_name || discordUser?.username, contextMenu.song);
-                showToast(`Berhasil meminta Host untuk menambahkan "${contextMenu.song.title}" ke antrean!`, 'success');
-                setContextMenu(null);
-                return;
-              }
-              const augSong = augmentSongWithUser(contextMenu.song);
-              setQueue(prev => [...prev, augSong]);
-              setOriginalQueue(prev => [...prev, augSong]);
-              if (currentIndex === -1) {
-                setCurrentIndex(0);
-                executePlay(augSong);
-              } else {
-                showToast(t('toastAddedToQueue'));
-              }
-            }}>
-              <ListMusic size={16} /> {t('addToQueue')}
-            </div>
-            <div className="context-menu-item" onClick={() => {
-              setAddToPlaylistSong(contextMenu.song);
-              setContextMenu(null);
-            }}>
-              <FolderPlus size={16} /> {t('addToPlaylist')}
-            </div>
-            {!contextMenu.song.isPodcast && (
-              <div className="context-menu-item" onClick={() => {
-                if ((window as any).electronAPI?.cacheAudio) {
-                  let streamUrl = `${API_BASE_URL}/api/stream?id=${contextMenu.song.id}`;
-                  if (settings.audioQuality && settings.audioQuality !== 'auto') {
-                    streamUrl += `&quality=${settings.audioQuality}`;
+            {isQueueMenu ? (
+              <>
+                <div className="context-menu-item" onClick={() => {
+                  setAddToPlaylistSong(contextMenu.song);
+                  setContextMenu(null);
+                }}>
+                  <FolderPlus size={16} /> {t('addToPlaylist')}
+                </div>
+                <div className="context-menu-item" onClick={async () => {
+                  if (isGuest && activePartyId) {
+                    await (window as any).electronAPI.sendQueueRequest(activePartyId, discordUser?.id, discordUser?.global_name || discordUser?.username, contextMenu.song);
+                    showToast(`Berhasil meminta Host untuk memutar ulang "${contextMenu.song.title}"!`, 'success');
+                    setContextMenu(null);
+                    return;
                   }
-                  (window as any).electronAPI.cacheAudio(contextMenu.song, streamUrl);
-                  showToast(`${t('toastDownloadStarted')} "${contextMenu.song.title}"...`, 'success');
-                } else {
-                  showToast(t('downloadDesktopOnly'), 'error');
-                }
-                setContextMenu(null);
-              }}>
-                <DownloadCloud size={16} /> {t('downloadSong')}
-              </div>
+                  const repeatedSong = { ...augmentSongWithUser(contextMenu.song), isAutoplay: false };
+                  const baseIdx = typeof contextMenu.queueIndex === 'number' ? contextMenu.queueIndex : currentIndex;
+                  const insertIdx = Math.max(0, baseIdx + 1);
+                  setQueue(prev => {
+                    const nextQ = [...prev];
+                    nextQ.splice(Math.min(insertIdx, nextQ.length), 0, repeatedSong);
+                    setOriginalQueue(nextQ);
+                    return nextQ;
+                  });
+                  if (!isGuest && discordUser && activePartyId === discordUser.id) {
+                    setTimeout(() => syncPresenceRef.current?.(), 0);
+                  }
+                  showToast(t('toastRepeatOneMore'));
+                  setContextMenu(null);
+                }}>
+                  <Repeat1 size={16} /> {t('repeatOneMore')}
+                </div>
+              </>
+            ) : (
+              <>
+                {!(isGuest && activePartyId) && (
+                  <div className="context-menu-item" onClick={() => {
+                    const newQ = [...queue];
+                    const augSong = augmentSongWithUser(contextMenu.song);
+                    newQ.splice(currentIndex + 1, 0, augSong);
+                    setQueue(newQ);
+                    setOriginalQueue(newQ);
+                    showToast(t('toastPlayNext'));
+                    setContextMenu(null);
+                  }}>
+                    <Play size={16} /> {t('playNext')}
+                  </div>
+                )}
+                <div className="context-menu-item" onClick={async () => {
+                  if (isGuest && activePartyId) {
+                    await (window as any).electronAPI.sendQueueRequest(activePartyId, discordUser?.id, discordUser?.global_name || discordUser?.username, contextMenu.song);
+                    showToast(`Berhasil meminta Host untuk menambahkan "${contextMenu.song.title}" ke antrean!`, 'success');
+                    setContextMenu(null);
+                    return;
+                  }
+                  const augSong = augmentSongWithUser(contextMenu.song);
+                  setQueue(prev => [...prev, augSong]);
+                  setOriginalQueue(prev => [...prev, augSong]);
+                  if (currentIndex === -1) {
+                    setCurrentIndex(0);
+                    executePlay(augSong);
+                  } else {
+                    showToast(t('toastAddedToQueue'));
+                  }
+                  setContextMenu(null);
+                }}>
+                  <ListMusic size={16} /> {t('addToQueue')}
+                </div>
+                <div className="context-menu-item" onClick={() => {
+                  setAddToPlaylistSong(contextMenu.song);
+                  setContextMenu(null);
+                }}>
+                  <FolderPlus size={16} /> {t('addToPlaylist')}
+                </div>
+                {!contextMenu.song.isPodcast && (
+                  <div className="context-menu-item" onClick={() => {
+                    if ((window as any).electronAPI?.cacheAudio) {
+                      let streamUrl = `${API_BASE_URL}/api/stream?id=${contextMenu.song.id}`;
+                      if (settings.audioQuality && settings.audioQuality !== 'auto') {
+                        streamUrl += `&quality=${settings.audioQuality}`;
+                      }
+                      (window as any).electronAPI.cacheAudio(contextMenu.song, streamUrl);
+                      showToast(`${t('toastDownloadStarted')} "${contextMenu.song.title}"...`, 'success');
+                    } else {
+                      showToast(t('downloadDesktopOnly'), 'error');
+                    }
+                    setContextMenu(null);
+                  }}>
+                    <DownloadCloud size={16} /> {t('downloadSong')}
+                  </div>
+                )}
+              </>
             )}
           </div>
         );

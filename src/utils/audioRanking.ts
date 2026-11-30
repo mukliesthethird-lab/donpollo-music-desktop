@@ -59,15 +59,140 @@ export function isUnwantedTrackVariant(title?: string, artist?: string): boolean
   if (/(\(|\[)[^)\]]*\b(dub|extended|edit)\b[^)\]]*(\)|\])/i.test(s)) return true;
   if (/\b(remix|dub)\b/i.test(art)) return true;
 
-  // 5. Covers, tributes, karaoke, instrumental backing tracks
-  if (/\b(cover|tribute|karaoke|instrumental|backing track|off vocal|fingerstyle|guitar cover|piano cover|drum cover)\b/i.test(s)) return true;
-  if (/\b(cover|tribute|karaoke|instrumental)\b/i.test(art)) return true;
+  // 5. Covers, tributes, karaoke, instrumental backing tracks, fan/translated versions
+  if (/\b(cover|tribute|karaoke|instrumental|backing track|off vocal|fingerstyle|guitar cover|piano cover|drum cover|a\s*capp?ella|tv\s*size|short\s*ver\.?|game\s*ver\.?|8[\s-]?bit|chiptune|reupload|re-upload)\b/i.test(s)) return true;
+  if (/\b(english|russian|spanish|indonesian|indo|korean|japanese|chinese|french|german|tagalog|thai|vietnamese|italian|portuguese|arabic)\s*(ver\.?|version|cover)\b/i.test(s)) return true;
+  if (/(\(|\[)[^)\]]*\b(piano|guitar|violin|drum|orchestr(a|al)|jazz|lo[\s-]?fi|music\s*box|lullaby)\b[^)\]]*(\)|\])/i.test(s)) return true;
+  if (/\b(piano|guitar|violin|orchestr(a|al)|jazz|lo[\s-]?fi|music\s*box)\s*(ver\.?|version|arr\.?|arrangement)\b/i.test(s)) return true;
+  if (/(歌ってみた|カバー|弹唱|翻唱|커버)/.test(t)) return true;
+  if (/\b(cover|tribute|karaoke|instrumental|a\s*capp?ella|music\s*box)\b/i.test(art)) return true;
 
   // 6. Audio modifications (slowed, reverb, sped up, nightcore, bass boosted, 8d audio)
   if (/\b(slowed|reverb|sped\s*up|speed\s*up|nightcore|bass\s*boosted|8d\s*audio|pitch\s*shifted|tiktok\s*version)\b/i.test(s)) return true;
   if (/\b(slowed|sped\s*up|nightcore)\b/i.test(art)) return true;
 
   return false;
+}
+
+/**
+ * Strips accents, punctuation, and channel suffixes to produce a clean comparable string.
+ */
+export function normalizeMatchText(str?: string): string {
+  return (str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`´]/g, '')
+    .replace(/[^a-z0-9\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const OFFICIAL_LABEL_CHANNEL_RE =
+  /\b(universal\s*music|sony\s*music|warner\s*music|vevo|88rising|musica\s*studio|trinity\s*optima|aquarius\s*musikindo|hits\s*records|nagaswara|avex|lantis|aniplex|toho|smtown|hybe|jyp|yg\s*entertainment|bighit|starship|cube|atlantic\s*records|republic\s*records|interscope|columbia\s*records|def\s*jam|fueled\s*by\s*ramen|sub\s*pop|monstercat|spinnin|ncs)\b/i;
+
+function cleanArtistChannelName(artist?: string): string {
+  return (artist || '')
+    .replace(/\s*-\s*Topic$/i, '')
+    .replace(/\s*VEVO$/i, '')
+    .replace(/\s*Official(\s*(Channel|Artist|Music))?$/i, '')
+    .replace(/\s*Channel$/i, '')
+    .trim();
+}
+
+function splitArtistSegments(artist?: string): string[] {
+  const cleaned = cleanArtistChannelName(artist);
+  if (!cleaned) return [];
+  return cleaned
+    .split(/\s*(?:,|&|\/|\+|×|\bx\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\(|\))\s*/i)
+    .map((s) => normalizeMatchText(s))
+    .filter(Boolean);
+}
+
+/**
+ * Checks whether a candidate track's artist matches the target artist cleanly
+ * (safe for short names like "Ado", "IU", "V", "SZA", "BTS" so substrings like "Alvarado" or "Ado Gwanja" do NOT false-match).
+ */
+export function doesArtistMatch(
+  candidateArtist?: string,
+  targetArtist?: string
+): 'exact' | 'primary' | 'collab' | 'none' {
+  const targetFull = normalizeMatchText(cleanArtistChannelName(targetArtist));
+  const candFull = normalizeMatchText(cleanArtistChannelName(candidateArtist));
+  if (!targetFull || !candFull) return 'none';
+
+  if (candFull === targetFull) return 'exact';
+
+  const targetSegs = splitArtistSegments(targetArtist);
+  const candSegs = splitArtistSegments(candidateArtist);
+  if (targetSegs.length === 0 || candSegs.length === 0) return 'none';
+
+  const primaryTarget = targetSegs[0];
+  if (candSegs[0] === primaryTarget || candSegs[0] === targetFull) return 'primary';
+
+  for (let i = 1; i < candSegs.length; i++) {
+    if (candSegs[i] === primaryTarget || candSegs[i] === targetFull) return 'collab';
+  }
+
+  // If target itself is a multi-artist string (e.g. "Ado & Imagine Dragons"), check if candidate matches any target artist
+  for (const ts of targetSegs) {
+    if (ts.length >= 2 && candSegs[0] === ts) return 'primary';
+  }
+
+  // Whole-word match only for longer distinctive artist names (>= 5 chars) when one includes the other
+  if (primaryTarget.length >= 5) {
+    const escaped = primaryTarget.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|\\s)${escaped}(\\s|$)`).test(candFull)) {
+      return candFull.startsWith(primaryTarget) ? 'primary' : 'collab';
+    }
+  }
+
+  return 'none';
+}
+
+/**
+ * Computes title match score (0..1), supporting dual-language YouTube Music titles
+ * such as "唱 - Show" or "新時代 (ウタ from ONE PIECE FILM RED) - New Genesis".
+ */
+export function computeTitleMatchScore(candidateTitle?: string, targetTitle?: string): number {
+  const cleanCandRaw = (candidateTitle || '')
+    .replace(/\s*(\(|\[)[^)\]]*(official|audio|video|lyric|visualizer|mv|m\/v|remastered|hd|hq)[^)\]]*(\)|\])/gi, ' ')
+    .trim();
+  const cleanTargetRaw = (targetTitle || '')
+    .replace(/\s*(\(|\[)[^)\]]*(official|audio|video|lyric|visualizer|mv|m\/v|remastered|hd|hq|feat\.|ft\.)[^)\]]*(\)|\])/gi, ' ')
+    .trim();
+
+  const candNorm = normalizeMatchText(cleanCandRaw);
+  const targetNorm = normalizeMatchText(cleanTargetRaw);
+  if (!candNorm || !targetNorm) return 0;
+
+  if (candNorm === targetNorm) return 1.0;
+
+  // Check dual-title segments separated by -, –, —, /, |, or parentheses
+  const candSegments = cleanCandRaw
+    .split(/\s*[-–—/|()[\]]\s*/)
+    .map((s) => normalizeMatchText(s))
+    .filter(Boolean);
+  for (const seg of candSegments) {
+    if (seg === targetNorm) return 1.0;
+  }
+
+  // Exact whole-phrase containment (e.g., "new genesis" inside "... new genesis uta from ...")
+  const escapedTarget = targetNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`(^|\\s)${escapedTarget}(\\s|$)`).test(candNorm)) {
+    return 0.95;
+  }
+
+  // Token recall: fraction of target words found in candidate title
+  const targetTokens = targetNorm.split(' ').filter((w) => w.length > 0);
+  const candTokenSet = new Set(candNorm.split(' ').filter((w) => w.length > 0));
+  if (targetTokens.length === 0) return 0;
+
+  let matched = 0;
+  for (const tw of targetTokens) {
+    if (candTokenSet.has(tw)) matched++;
+  }
+  return matched / targetTokens.length;
 }
 
 /**
@@ -82,20 +207,29 @@ export function shouldAppendAudioKeyword(query: string): boolean {
 }
 
 /**
- * Builds the smart search query to request official audio from YouTube API.
+ * Builds the smart search query for /api/search.
+ * Note: /api/search directly queries YouTube Music Songs (official ATV studio tracks),
+ * where clean "Artist Title" queries return cleaner official masters than appending "official audio".
  */
-export function buildSmartSearchQuery(query: string, preferOfficialAudio = true): string {
-  const clean = query.trim();
-  if (!preferOfficialAudio || !shouldAppendAudioKeyword(clean)) {
-    return clean;
-  }
-  return `${clean} official audio`;
+export function buildSmartSearchQuery(query: string, _preferOfficialAudio = true): string {
+  return (query || '')
+    .replace(/\s+official\s+audio\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
  * Calculates an audio-relevance score for a search result.
+ * Strongly prioritizes exact official artist + matching song title + YouTube Music studio audio
+ * over covers, fan versions, wrong tracks, or live/remix variants.
  */
-export function scoreAudioResult(item: any, originalQuery: string, targetDuration = 0): number {
+export function scoreAudioResult(
+  item: any,
+  originalQuery: string,
+  targetDuration = 0,
+  targetArtist = '',
+  resultIndex = -1
+): number {
   if (!item) return 0;
   const title = (item.title || '').toLowerCase();
   const q = (originalQuery || '').toLowerCase();
@@ -106,32 +240,104 @@ export function scoreAudioResult(item: any, originalQuery: string, targetDuratio
   const wantsRemix = userExplicitlyWantsRemix(q);
   const wantsAcoustic = userExplicitlyWantsAcoustic(q);
 
-  // 1. Duration proximity to expected track duration (if targetDuration provided)
+  // 0A. Artist match scoring (highest priority when targetArtist is known)
+  let artistMatch: 'exact' | 'primary' | 'collab' | 'none' = 'none';
+  if (targetArtist && targetArtist.trim()) {
+    artistMatch = doesArtistMatch(item.artist, targetArtist);
+    if (artistMatch === 'exact') {
+      score += 260;
+    } else if (artistMatch === 'primary') {
+      score += 220;
+    } else if (artistMatch === 'collab') {
+      score += 120;
+    } else {
+      // Check if it's an official record label channel uploading the target artist's song
+      const targetNorm = normalizeMatchText(cleanArtistChannelName(targetArtist));
+      const titleNorm = normalizeMatchText(item.title);
+      const isLabelChannel = OFFICIAL_LABEL_CHANNEL_RE.test(item.artist || '');
+      const titleHasArtist =
+        targetNorm.length >= 2 &&
+        new RegExp(`(^|\\s)${targetNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(titleNorm);
+
+      if (isLabelChannel && titleHasArtist) {
+        score += 140;
+      } else {
+        // Different artist (likely a cover, tribute, or unrelated track) -> heavy penalty
+        score -= 250;
+      }
+    }
+  } else if (q.trim()) {
+    // General search bar query without explicit targetArtist:
+    // Reward results whose artist or title directly matches query terms
+    const directArtist = doesArtistMatch(item.artist, originalQuery);
+    if (directArtist === 'exact') score += 160;
+    else if (directArtist === 'primary') score += 120;
+    else {
+      const qTokens = normalizeMatchText(originalQuery).split(' ').filter((w) => w.length >= 2);
+      const combined = `${normalizeMatchText(item.artist)} ${normalizeMatchText(item.title)}`;
+      if (qTokens.length > 0) {
+        const hitCount = qTokens.filter((tok) => new RegExp(`(^|\\s)${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(combined)).length;
+        score += Math.round((hitCount / qTokens.length) * 90);
+      }
+    }
+  }
+
+  // 0B. Title match scoring (prevents duration coincidence from picking a completely different song)
+  if (targetArtist && originalQuery && originalQuery.trim()) {
+    const titleScore = computeTitleMatchScore(item.title, originalQuery);
+    if (titleScore >= 0.9) {
+      score += 200;
+    } else if (titleScore >= 0.6) {
+      score += 120;
+    } else if (titleScore >= 0.35) {
+      score += 40;
+    } else {
+      // Handle localized native-script YTM titles (e.g. "アイドル" when target is English "Idol")
+      const targetHasLatin = /[a-z]/i.test(originalQuery);
+      const candHasLatin = /[a-z]/i.test(item.title || '');
+      const candHasCjkOrHangul = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/.test(item.title || '');
+      if (targetHasLatin && !candHasLatin && candHasCjkOrHangul && (artistMatch === 'exact' || artistMatch === 'primary') && resultIndex === 0) {
+        score += 120;
+      } else {
+        score -= 220;
+      }
+    }
+  }
+
+  // 0C. YouTube Music official ATV source boost & relevance-order tiebreaker
+  if (item.source === 'ytmusic') {
+    score += 40;
+  }
+  if (resultIndex >= 0) {
+    score += Math.max(0, 20 - resultIndex * 3);
+  }
+
+  // 1. Duration proximity to expected track duration (refinement, cannot override wrong artist/title)
   if (targetDuration > 0 && item.duration > 0) {
     const diff = Math.abs(item.duration - targetDuration);
-    if (diff <= 2) score += 70;
-    else if (diff <= 5) score += 45;
-    else if (diff <= 10) score += 20;
+    if (diff <= 3) score += 50;
+    else if (diff <= 6) score += 35;
+    else if (diff <= 12) score += 15;
     else if (diff <= 20) score -= 15;
-    else if (diff > 30) score -= 60;
-    else if (diff > 60) score -= 120;
+    else if (diff > 60) score -= 110;
+    else if (diff > 30) score -= 50;
   }
 
   // 2. Official Audio boosts
   if (/\b(official audio|official track)\b/i.test(title)) {
-    score += 85;
-  } else if (/\b(audio)\b/i.test(title) || /\[audio\]|\(audio\)/i.test(title)) {
     score += 65;
+  } else if (/\b(audio)\b/i.test(title) || /\[audio\]|\(audio\)/i.test(title)) {
+    score += 45;
   }
 
-  // 3. Lyric videos boost (lyric videos almost always use the official album audio)
+  // 3. Lyric videos boost (when falling back to regular YouTube)
   if (/\b(official lyric video|lyric video|lyrics|lirik)\b/i.test(title)) {
-    score += 40;
+    score += 25;
   }
 
   // 4. Topic channel / Clean tracks without 'video' or 'mv'
   if (!/\b(video|mv|m\/v|teaser|trailer)\b/i.test(title)) {
-    score += 30;
+    score += 25;
   }
 
   // 5. Music Video penalties (when user didn't ask for video)
@@ -148,32 +354,32 @@ export function scoreAudioResult(item: any, originalQuery: string, targetDuratio
   // 6. Live / Concert / Non-studio penalties (when user didn't ask for live)
   if (!wantsLive) {
     if (/\b(live|concert|tour|performance)\b/i.test(title)) {
-      score -= 90;
+      score -= 120;
     }
   }
 
   // 7. Acoustic penalties (when user didn't ask for acoustic)
   if (!wantsAcoustic) {
     if (/\b(acoustic|unplugged)\b/i.test(title)) {
-      score -= 90;
+      score -= 110;
     }
   }
 
   // 8. Remix penalties (when user didn't ask for remix)
   if (!wantsRemix) {
     if (/\b(remix|club mix|extended mix|mashup|bootleg|flip|vip mix)\b/i.test(title)) {
-      score -= 100;
+      score -= 130;
     }
   }
 
-  // 9. Cover / Karaoke / Slowed / Sped up penalties
-  if (/\b(cover|tribute|karaoke|instrumental|slowed|reverb|sped\s*up|speed\s*up|nightcore)\b/i.test(title)) {
-    score -= 130;
+  // 9. Cover / Karaoke / Slowed / Sped up / Fan version penalties
+  if (isUnwantedTrackVariant(item.title, item.artist) && !wantsLive && !wantsRemix && !wantsAcoustic) {
+    score -= 200;
   }
 
   // 10. Non-music content penalties
   if (/\b(reaction|parody|behind the scenes|making of|interview|teaser|dance practice|trailer)\b/i.test(title)) {
-    score -= 130;
+    score -= 150;
   }
 
   // 11. Abnormal track length penalty (too short or extremely long mixes)
@@ -185,15 +391,61 @@ export function scoreAudioResult(item: any, originalQuery: string, targetDuratio
 }
 
 /**
- * Re-ranks results to prioritize official audio, lyric videos, and studio masters.
+ * Re-ranks results to prioritize official artist + official studio audio.
  */
-export function rankAudioResults(results: any[], originalQuery: string, targetDuration = 0): any[] {
+export function rankAudioResults(
+  results: any[],
+  originalQuery: string,
+  targetDuration = 0,
+  targetArtist = ''
+): any[] {
   if (!results || !Array.isArray(results) || results.length === 0) return [];
-  return [...results].sort((a, b) => {
-    const scoreA = scoreAudioResult(a, originalQuery, targetDuration);
-    const scoreB = scoreAudioResult(b, originalQuery, targetDuration);
-    return scoreB - scoreA;
-  });
+  const indexed = results.map((item, idx) => ({
+    item,
+    score: scoreAudioResult(item, originalQuery, targetDuration, targetArtist, idx),
+  }));
+  indexed.sort((a, b) => b.score - a.score);
+  return indexed.map((entry) => entry.item);
+}
+
+/**
+ * Selects the single best official studio audio match for a known (artist, title, duration) track.
+ * Strongly prefers official artist studio masters over covers, fan versions, live recordings, or wrong songs.
+ */
+export function pickBestOfficialAudioMatch(
+  results: any[],
+  targetTitle: string,
+  targetArtist = '',
+  targetDuration = 0,
+  allowVariants = false
+): any | null {
+  if (!results || !Array.isArray(results) || results.length === 0) return null;
+
+  let candidates = results.filter((item: any) => item && item.id && (!item.duration || (item.duration >= 50 && item.duration <= 720)));
+  if (candidates.length === 0) {
+    candidates = results.filter((item: any) => item && item.id);
+  }
+  if (candidates.length === 0) return null;
+
+  const ranked = rankAudioResults(candidates, targetTitle, targetDuration, targetArtist);
+
+  if (!allowVariants) {
+    const studioRanked = ranked.filter((item: any) => !isUnwantedTrackVariant(item.title, item.artist));
+    if (studioRanked.length > 0) {
+      if (targetArtist) {
+        const artistMatched = studioRanked.filter((item: any) => doesArtistMatch(item.artist, targetArtist) !== 'none');
+        if (artistMatched.length > 0) return artistMatched[0];
+      }
+      return studioRanked[0];
+    }
+  }
+
+  if (targetArtist) {
+    const artistMatched = ranked.filter((item: any) => doesArtistMatch(item.artist, targetArtist) !== 'none');
+    if (artistMatched.length > 0) return artistMatched[0];
+  }
+
+  return ranked[0] || results[0];
 }
 
 /**
@@ -458,7 +710,7 @@ export async function searchItunesTracks(
         genre: t.primaryGenreName || '',
         thumbnail: highResArt,
         duration: (t.trackTimeMillis && t.trackTimeMillis > 0) ? Math.floor(t.trackTimeMillis / 1000) : 0,
-        originalQuery: `${t.artistName} ${t.trackName} official audio`,
+        originalQuery: `${t.artistName} ${t.trackName}`,
         isPodcast: false,
         source: 'itunes'
       });

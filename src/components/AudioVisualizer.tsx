@@ -40,12 +40,20 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       return style.getPropertyValue('--accent-primary').trim() || '#1db954';
     };
 
+    let cachedAccent = getAccentColor();
+    let lastColorCheck = performance.now();
     let running = true;
+
+    const shouldPauseHidden = () => document.body.classList.contains('ram-pause-hidden');
 
     const draw = () => {
       if (!running) return;
+      if (shouldPauseHidden() && document.hidden) {
+        rafRef.current = null;
+        return;
+      }
 
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = shouldPauseHidden() ? Math.min(window.devicePixelRatio || 1, 2) : (window.devicePixelRatio || 1);
       const rect = canvas.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         if (canvas.width !== Math.floor(rect.width * dpr) || canvas.height !== Math.floor(rect.height * dpr)) {
@@ -62,7 +70,17 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         analyser.getByteFrequencyData(dataArray);
       }
 
-      const accent = getAccentColor();
+      let accent: string;
+      if (shouldPauseHidden()) {
+        const now = performance.now();
+        if (now - lastColorCheck > 1000) {
+          cachedAccent = getAccentColor();
+          lastColorCheck = now;
+        }
+        accent = cachedAccent;
+      } else {
+        accent = getAccentColor();
+      }
       const gap = (variant === 'theater' ? 4 : 2.5) * dpr;
       const totalGap = gap * (barCount - 1);
       const barWidth = Math.max(2 * dpr, (w - totalGap) / barCount);
@@ -111,10 +129,20 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       }
     };
 
-    rafRef.current = requestAnimationFrame(draw);
+    const handleVisibility = () => {
+      if (!document.hidden && running && rafRef.current === null && isPlaying) {
+        rafRef.current = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    if (!shouldPauseHidden() || !document.hidden) {
+      rafRef.current = requestAnimationFrame(draw);
+    }
 
     return () => {
       running = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;

@@ -296,7 +296,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
               {effectiveSongs.length > 0 && (
                 <button className="btn-secondary" onClick={() => {
                   if ((window as any).electronAPI?.cacheAudio) {
-                    const toDownload = effectiveSongs.filter(s => !downloadedSongs.some(ds => ds.id === s.id) && !activeDownloads[s.id]);
+                    const toDownload = effectiveSongs.filter(s => s?.id && s.id !== 'null' && s.id !== 'undefined' && !downloadedSongs.some(ds => ds.id === s.id) && !activeDownloads[s.id]);
                     if (toDownload.length === 0) {
                       showToast(t('allSongsDownloaded'), 'success');
                       return;

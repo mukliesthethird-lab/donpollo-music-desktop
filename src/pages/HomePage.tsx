@@ -993,9 +993,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="hero-art-container">
               <div className="hero-glow"></div>
               {currentSong ? (
-                <img src={(getCleanThumbnail(currentSong.thumbnail) || getHighResImage(currentSong.cover))} className="hero-art" alt="album art" />
+                <img key={currentSong.id} src={getHighResImage(currentSong.cover || currentSong.thumbnail)} className="hero-art" alt="album art" />
               ) : searchResults.length > 0 ? (
-                <img src={(getCleanThumbnail(currentSong.thumbnail) || getHighResImage(currentSong.cover))} className="hero-art" alt="album art" />
+                <img src={getHighResImage(searchResults[0]?.cover || searchResults[0]?.thumbnail)} className="hero-art" alt="album art" />
               ) : (
                 <div className="hero-art" style={{ backgroundColor: 'var(--bg-card)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Music size={64} color="var(--text-muted)" />

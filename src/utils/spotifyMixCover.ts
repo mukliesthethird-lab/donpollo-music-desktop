@@ -268,8 +268,12 @@ function renderPattern(patternType: MixStyleConfig['patternType'], accent: strin
   }
 }
 
+const MIX_COVER_CACHE_LIMIT = 40;
+const mixCoverCache = new Map<string, string>();
+
 /**
- * Generates an SVG Data URI for an authentic Spotify Mix cover.
+ * Generates an SVG Data URI for an authentic Spotify Mix cover (memoized with a
+ * deterministic gradient ID so Chromium never re-decodes the same SVG 4x/sec).
  */
 export function generateSpotifyMixCover(opts: SpotifyMixCoverOptions): string {
   const config = resolveMixConfig(opts);
@@ -277,7 +281,12 @@ export function generateSpotifyMixCover(opts: SpotifyMixCoverOptions): string {
   const primaryTitle = escapeXml(config.primaryTitle);
   const secondaryTitle = escapeXml(config.secondaryTitle);
   const tagline = escapeXml(opts.tagline || config.tagline);
-  const gradId = `spotify_grad_${config.typeKey}_${Math.floor(Math.random() * 10000)}`;
+
+  const cacheKey = `${config.typeKey}|${primaryTitle}|${secondaryTitle}|${topArtists}|${tagline}`;
+  const cached = mixCoverCache.get(cacheKey);
+  if (cached) return cached;
+
+  const gradId = `spotify_grad_${config.typeKey}`;
 
   const svg = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%">
@@ -361,7 +370,13 @@ export function generateSpotifyMixCover(opts: SpotifyMixCoverOptions): string {
 </svg>
   `.trim();
 
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  const dataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  if (mixCoverCache.size >= MIX_COVER_CACHE_LIMIT) {
+    const firstKey = mixCoverCache.keys().next().value;
+    if (firstKey !== undefined) mixCoverCache.delete(firstKey);
+  }
+  mixCoverCache.set(cacheKey, dataUri);
+  return dataUri;
 }
 
 /**
