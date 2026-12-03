@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Sparkles, Music, Mic2, Play, Pause, Loader2, RefreshCw,
+  Music, Mic2, Play, Pause, Loader2, RefreshCw,
   Headphones, Heart, Clock, ChevronLeft, ChevronRight, Globe,
   ListMusic, FolderPlus, Shuffle, Maximize2, UserCircle, Headset
 } from 'lucide-react';
@@ -15,6 +15,7 @@ import { getMixPlaylistCover } from '../utils/spotifyMixCover';
 import {
   renderMixIcon, getCleanThumbnail, getHighResImage, applyDragGhost, type Playlist
 } from '../utils/mediaHelpers';
+import { pulseMotionClass } from '../utils/actionMotion';
 
 interface HomePageProps {
   searchResults: any[];
@@ -25,6 +26,7 @@ interface HomePageProps {
   wrappedData: any;
   setWrappedStoryIndex: (idx: number) => void;
   setShowWrappedStory: (val: boolean) => void;
+  onOpenWrapped?: () => void;
   selectedVibeMood: VibeType;
   setSelectedVibeMood: (v: VibeType) => void;
   madeForYouPlaylists: Playlist[];
@@ -95,7 +97,7 @@ interface HomePageProps {
 
 export const HomePage: React.FC<HomePageProps> = ({
   searchResults, getGreeting, language, homeMode, setHomeMode,
-  wrappedData, setWrappedStoryIndex, setShowWrappedStory,
+  wrappedData, setWrappedStoryIndex, setShowWrappedStory, onOpenWrapped,
   selectedVibeMood, setSelectedVibeMood, madeForYouPlaylists, isMixGeneratingId,
   generateOrGetMixTracks, playMadeForYouPlaylist, regenerateMadeForYouMix,
   openMadeForYouPlaylist, playHistory, setPlayHistory, likedSongs, recommendations,
@@ -166,7 +168,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           <div className="podcast-showcase-content">
                             <img src={hero.thumbnail} alt={hero.title} className="podcast-showcase-art" />
                             <div className="podcast-showcase-info">
-                              <div className="podcast-showcase-badge">🎙️ {t('podcast')}</div>
+                              <div className="podcast-showcase-badge"><Mic2 size={13} /> {t('podcast')}</div>
                               <h2 className="podcast-showcase-title">{hero.title}</h2>
                               <p className="podcast-showcase-author">{hero.artist}</p>
                               <div className="podcast-showcase-actions">
@@ -244,46 +246,59 @@ export const HomePage: React.FC<HomePageProps> = ({
           {homeMode === 'music' && (<>
 
             {/* ── Wrapped Dashboard Hero ──────── */}
-            {wrappedData && wrappedData.historyCount > 0 && (new Date().getDate() <= 7 || localStorage.getItem('force_wrapped_visible') === 'true') && (
-              <div className="wrapped-editorial-hero">
-                 {wrappedData?.topSongs && wrappedData.topSongs.length > 0 && (
+            {(() => {
+              if (!wrappedData || wrappedData.historyCount <= 0) return null;
+              const now = new Date();
+              const isWrappedWindow = now.getMonth() === 11 || now.getDate() <= 7 || localStorage.getItem('force_wrapped_visible') === 'true';
+              if (!isWrappedWindow) return null;
+              const collagePool = [
+                ...(wrappedData?.topSongs || []).map((item: any) => item.song?.thumbnail || item.song?.cover),
+                ...(wrappedData?.topArtists || []).map((item: any) => item.cover),
+              ].filter(Boolean);
+              return (
+                <div className="wrapped-editorial-hero">
+                  {collagePool.length > 0 && (
                     <div className="editorial-bg-collage">
-                       {Array.from({ length: 32 }).map((_, idx) => {
-                          const songData = wrappedData.topSongs[idx % wrappedData.topSongs.length].song;
-                          return (
-                             <div 
-                                key={idx} 
-                                className="editorial-collage-item" 
-                                style={{ backgroundImage: `url(${getCleanThumbnail(songData.thumbnail) || getHighResImage(songData.cover)})` }}
-                             />
-                          );
-                       })}
+                      {Array.from({ length: 32 }).map((_, idx) => {
+                        const rawCover = collagePool[idx % collagePool.length];
+                        return (
+                          <div
+                            key={idx}
+                            className="editorial-collage-item"
+                            style={{ backgroundImage: `url(${getCleanThumbnail(rawCover) || getHighResImage(rawCover)})` }}
+                          />
+                        );
+                      })}
                     </div>
-                 )}
-                 <h2 className="editorial-title">Your <span className="editorial-title-accent">Wrapped</span></h2>
-                 <p className="editorial-sentence">
-                    {t('wrappedEditorialP1')}<span className="ed-highlight">{Math.floor(wrappedData.totalListenSeconds / 60)} {t('listeningTimeMins')}</span>{t('wrappedEditorialP2')}
-                    <span className="ed-highlight">{wrappedData.topMood ? t(`mood${wrappedData.topMood.charAt(0).toUpperCase() + wrappedData.topMood.slice(1)}` as any) : '-'}</span>
-                    {t('wrappedEditorialP3')}<span className="ed-highlight">{wrappedData.historyCount}</span>{t('wrappedEditorialP4')}
-                 </p>
-                 <div className="editorial-actions">
-                    <button className="editorial-btn-primary" onClick={() => {
-                        if (wrappedData?.topSongs) {
-                            const playlistSongs = wrappedData.topSongs.map((item: any) => item.song);
-                            startPlayingFromList(playlistSongs, 0);
-                        }
-                    }}>
-                       <Play size={18} fill="currentColor" /> {t('playYourTopSongs')}
-                    </button>
+                  )}
+                  <h2 className="editorial-title">Your <span className="editorial-title-accent">Wrapped {wrappedData.year || now.getFullYear()}</span></h2>
+                  <p className="editorial-sentence">
+                    {t('wrappedEditorialP1')}<span className="ed-highlight">{Math.floor((wrappedData.totalListenSeconds || 0) / 60).toLocaleString()} {t('listeningTimeMins')}</span>{t('wrappedEditorialP2')}
+                    <span className="ed-highlight">{wrappedData.topMood ? t(`mood${wrappedData.topMood.charAt(0).toUpperCase() + wrappedData.topMood.slice(1)}` as any) : t('storyNoMood')}</span>
+                    {t('wrappedEditorialP3')}<span className="ed-highlight">{(wrappedData.historyCount || 0).toLocaleString()}</span>{t('wrappedEditorialP4')}
+                  </p>
+                  <div className="editorial-actions">
+                    {wrappedData?.topSongs?.length > 0 && (
+                      <button className="editorial-btn-primary" onClick={() => {
+                        const playlistSongs = wrappedData.topSongs.map((item: any) => item.song);
+                        startPlayingFromList(playlistSongs, 0);
+                      }}>
+                        <Play size={18} fill="currentColor" /> {t('playYourTopSongs')}
+                      </button>
+                    )}
                     <button className="editorial-btn-secondary" onClick={() => {
+                      if (onOpenWrapped) onOpenWrapped();
+                      else {
                         setWrappedStoryIndex(0);
                         setShowWrappedStory(true);
+                      }
                     }}>
-                       <Maximize2 size={18} /> {t('viewYourStory')}
+                      <Maximize2 size={18} /> {t('viewYourStory')}
                     </button>
-                 </div>
-              </div>
-            )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* ── Desktop Editorial "Dibuat Untuk Kamu" (Personalized Mixes) ── */}
             {FEATURE_FLAGS.ENABLE_PLAYLIST_MIX && (
@@ -291,7 +306,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               {/* Honest, Clear Header */}
               <div className="section-header-v2" style={{ flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
                 <div className="section-header-left">
-                  <span className="mfy-header-icon" style={{ display: 'flex', alignItems: 'center' }}><Sparkles size={20} /></span>
+                  <span className="mfy-header-icon" style={{ display: 'flex', alignItems: 'center' }}><Headphones size={20} /></span>
                   <div>
                     <h2 className="section-title-v2" style={{ margin: 0 }}>{t('madeForYou')}</h2>
                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
@@ -379,7 +394,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 ];
 
                 return (
-                  <div className="mfy-split-layout">
+                  <div key={selectedVibeMood} className="mfy-split-layout dp-mood-swap">
                     {/* LEFT: Spotlight Card with Direct Song Preview & Play */}
                     <div className="mfy-spotlight-card">
                       <div className="mfy-spotlight-top">
@@ -717,9 +732,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                             )}
                             <button
                               type="button"
-                              className={`daily-quick-like ${isLiked ? 'liked' : ''}`}
+                              className={`daily-quick-like dp-heart-btn ${isLiked ? 'liked' : ''}`}
                               onClick={(e) => {
                                 e.stopPropagation();
+                                pulseMotionClass(e.currentTarget, isLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
                                 toggleLike(item);
                               }}
                               title={isLiked ? t('unlikeSong') : t('likeSong')}
@@ -1020,7 +1036,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <button className="btn-secondary" onClick={toggleShuffle}>
                       <Shuffle size={16} color={isShuffled ? 'var(--accent-primary)' : 'currentColor'} /> Shuffle
                     </button>
-                    <button className={`btn-secondary ${isLiked(currentSong.id) ? 'liked-btn' : ''}`} onClick={() => toggleLike(currentSong)}>
+                    <button
+                      className={`btn-secondary dp-heart-btn ${isLiked(currentSong.id) ? 'liked-btn' : ''}`}
+                      onClick={(e) => {
+                        const wasLiked = isLiked(currentSong.id);
+                        pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
+                        toggleLike(currentSong);
+                      }}
+                    >
                       <Heart size={16} fill={isLiked(currentSong.id) ? 'currentColor' : 'none'} />
                     </button>
                     <button className="btn-secondary" onClick={() => setAddToPlaylistSong(currentSong)}>
@@ -1053,8 +1076,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                 >
                   <div className="track-index">{currentSong?.id === song.id && isPlaying ? <Headset size={16} /> : (idx + 1)}</div>
                   <div className="track-title" title={song.title}>{song.title}</div>
-                  <button className={`library-item-action ${isLiked(song.id) ? 'liked' : ''}`} style={{ marginLeft: 'auto', marginRight: '8px' }}
-                    onClick={e => { e.stopPropagation(); toggleLike(song); }}>
+                  <button className={`library-item-action dp-heart-btn ${isLiked(song.id) ? 'liked' : ''}`} style={{ marginLeft: 'auto', marginRight: '8px' }}
+                    onClick={e => {
+                      e.stopPropagation();
+                      const wasLiked = isLiked(song.id);
+                      pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
+                      toggleLike(song);
+                    }}>
                     <Heart size={14} fill={isLiked(song.id) ? 'currentColor' : 'none'} />
                   </button>
                   <button className="library-item-action" style={{ marginRight: '12px' }}

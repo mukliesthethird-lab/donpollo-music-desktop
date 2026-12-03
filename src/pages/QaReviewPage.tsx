@@ -75,6 +75,8 @@ interface QaReviewPageProps {
   onPlayList?: (list: any[], startIndex: number) => void;
   onPlaySong?: (song: any) => void;
   handleContextMenu?: (e: React.MouseEvent, song: any) => void;
+  handleAvatarError?: (e: React.SyntheticEvent<HTMLImageElement>, discordId?: string | null, username?: string) => void;
+  getDefaultDiscordAvatar?: (discordId?: string | null, username?: string) => string;
   pauseMainPlayer: () => void;
   onQaCountChange: (count: number) => void;
   showToast: (msg: string, type?: 'playlist' | 'music' | 'error' | 'success' | 'user') => void;
@@ -118,6 +120,8 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
   onPlayList,
   onPlaySong,
   handleContextMenu,
+  handleAvatarError,
+  getDefaultDiscordAvatar,
   pauseMainPlayer,
   onQaCountChange,
   showToast,
@@ -525,8 +529,8 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
     }
   };
 
-  const activeColor = isMinimalist ? '#111111' : '#FFFFFF';
-  const inactiveColor = isMinimalist ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.35)';
+  const activeColor = '#FFFFFF';
+  const inactiveColor = 'rgba(255,255,255,0.35)';
 
   const cardStyle: React.CSSProperties = {
     background: 'var(--bg-card)',
@@ -1100,8 +1104,15 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
                         }}
                       >
                         <img
-                          src={u.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.username)}`}
+                          src={u.avatarUrl || getDefaultDiscordAvatar?.(u.discordId, u.username) || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.username)}`}
                           alt={u.username}
+                          onError={(e) => {
+                            if (handleAvatarError) {
+                              handleAvatarError(e, u.discordId, u.username);
+                            } else {
+                              e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(u.username)}`;
+                            }
+                          }}
                           style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
                         />
                         <div style={{ minWidth: 0, flex: 1 }}>
@@ -1131,8 +1142,15 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap', paddingBottom: '12px', borderBottom: '1px solid var(--border-color)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                       <img
-                        src={userDetail.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(userDetail.username || 'U')}`}
+                        src={userDetail.avatarUrl || getDefaultDiscordAvatar?.(userDetail.discordId, userDetail.username) || `https://ui-avatars.com/api/?name=${encodeURIComponent(userDetail.username || 'U')}`}
                         alt={userDetail.username}
+                        onError={(e) => {
+                          if (handleAvatarError) {
+                            handleAvatarError(e, userDetail.discordId, userDetail.username);
+                          } else {
+                            e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(userDetail.username || 'U')}`;
+                          }
+                        }}
                         style={{ width: '54px', height: '54px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--accent-primary)' }}
                       />
                       <div>

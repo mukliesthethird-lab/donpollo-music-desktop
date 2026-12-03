@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Home, Library, Plus, Mic2, Settings, Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, ListMusic, UserCircle, ChevronRight, Search, AlertCircle, Loader2, Maximize2, X, ChevronLeft, Music, Trash2, Heart, LogOut, Check, FolderPlus, Download, DownloadCloud, WifiOff, CheckCircle2, Paintbrush, Map as MapIcon, FileText, Film, Keyboard, MessageSquare } from 'lucide-react';
+import { Home, Library, Plus, Mic2, Settings, Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, ListMusic, UserCircle, ChevronRight, Search, AlertCircle, Maximize2, X, ChevronLeft, Music, Trash2, Heart, LogOut, Check, FolderPlus, Download, DownloadCloud, WifiOff, CheckCircle2, Paintbrush, Map as MapIcon, FileText, Film, Keyboard, MessageSquare } from 'lucide-react';
 import './index.css';
 import './themes.css';
 import { createTranslator } from './translations';
@@ -25,6 +25,7 @@ import { PlaylistPage } from './pages/PlaylistPage';
 import { HomePage } from './pages/HomePage';
 const QaReviewPage = React.lazy(() => import('./pages/QaReviewPage').then(m => ({ default: m.QaReviewPage })));
 import { useMediaSession } from './hooks/useMediaSession';
+import { pulseMotionClass, pulseMotionTarget, spawnTrackArc } from './utils/actionMotion';
 import {
   renderMixIcon,
   getHighResImage,
@@ -34,7 +35,6 @@ import {
   type Playlist,
   type DiscordUser,
 } from './utils/mediaHelpers';
-import { translateLyricsLines } from './utils/lyricsTranslator';
 import { parseEnhancedLrcLine, parseNetEaseYRC, injectInstrumentalCues, type LyricWord } from './utils/karaokeLyrics';
 const WordLyricsEditorModal = React.lazy(() => import('./components/WordLyricsEditorModal').then(m => ({ default: m.WordLyricsEditorModal })));
 import { rankAudioResults, buildSmartSearchQuery, getAudioBadge, searchItunesTracks, formatTrackLikeSpotify, isUnwantedTrackVariant, userExplicitlyWantsAcoustic, userExplicitlyWantsRemix, userExplicitlyWantsLive, deduplicateTracks, cleanBaseSongTitle, doesArtistMatch, pickBestOfficialAudioMatch } from './utils/audioRanking';
@@ -42,6 +42,7 @@ import { generateAlgorithmicMix, DEFAULT_MADE_FOR_YOU_PLAYLISTS, VIBE_CONFIGS } 
 import type { VibeType } from './utils/vibeRecommendation';
 import { getMixPlaylistCover, isMixPlaylist } from './utils/spotifyMixCover';
 import { DEFAULT_PERFORMANCE_CONFIG, normalizePerformanceConfig, type PerformanceConfig } from './utils/performanceConfig';
+import { resolveAppFontFamily } from './utils/fontConfig';
 import { FEATURE_FLAGS } from './config/features';
 // ⚠️ Ganti dengan Client ID dari Discord Developer Portal Anda
 const DISCORD_CLIENT_ID = import.meta.env.VITE_DISCORD_CLIENT_ID || '';
@@ -63,16 +64,11 @@ function App() {
   const lyricsRequestIdRef = useRef(0);
   const [wrappedData, setWrappedData] = useState<any>(null);
 
-  useEffect(() => {
-    if ((window as any).electronAPI?.getAnalytics) {
-      (window as any).electronAPI.getAnalytics().then(setWrappedData);
-    }
-  }, []);
-
   // Navigation history stack (browser-like back/forward)
   type NavEntry = { page: Page; playlistId?: string | null; profileId?: string | null; artistName?: string | null; };
   const [navHistory, setNavHistory] = useState<NavEntry[]>([{ page: 'home' }]);
   const [navIndex, setNavIndex] = useState(0);
+  const [navDir, setNavDir] = useState<'push' | 'back' | 'forward'>('push');
 
   const canGoBack = navIndex > 0;
   const canGoForward = navIndex < navHistory.length - 1;
@@ -81,6 +77,7 @@ function App() {
 
   const navigate = (page: Page, opts?: { playlistId?: string | null; profileId?: string | null; artistName?: string | null }) => {
     const entry: NavEntry = { page, playlistId: opts?.playlistId ?? null, profileId: opts?.profileId ?? null, artistName: opts?.artistName ?? null };
+    setNavDir('push');
     setNavHistory(prev => {
       const trimmed = prev.slice(0, navIndex + 1);
       return [...trimmed, entry];
@@ -95,6 +92,7 @@ function App() {
   const goBack = () => {
     if (!canGoBack) return;
     const prev = navHistory[navIndex - 1];
+    setNavDir('back');
     setNavIndex(i => i - 1);
     setActivePage(prev.page);
     if (prev.playlistId !== undefined) setActivePlaylistId(prev.playlistId ?? null);
@@ -110,6 +108,7 @@ function App() {
   const goForward = () => {
     if (!canGoForward) return;
     const next = navHistory[navIndex + 1];
+    setNavDir('forward');
     setNavIndex(i => i + 1);
     setActivePage(next.page);
     if (next.playlistId !== undefined) setActivePlaylistId(next.playlistId ?? null);
@@ -142,8 +141,9 @@ function App() {
   // ─── Artist Page State ──────────────────────────────────────
   const [artistSongs, setArtistSongs] = useState<any[]>([]);
   const [artistAlbums, setArtistAlbums] = useState<any[]>([]);
-  const [artistOfficialInfo, setArtistOfficialInfo] = useState<{ name: string; avatar: string; subtitle: string; browseId?: string } | null>(null);
-  const [searchTopArtist, setSearchTopArtist] = useState<{ name: string; avatar: string; subtitle: string; browseId?: string } | null>(null);
+  const [artistOfficialInfo, setArtistOfficialInfo] = useState<{ name: string; avatar: string; subtitle: string; browseId?: string; verified?: boolean } | null>(null);
+  const [searchArtists, setSearchArtists] = useState<{ name: string; avatar: string; subtitle: string; browseId?: string; verified?: boolean }[]>([]);
+  const searchArtistsStripRef = useRef<HTMLDivElement | null>(null);
   const [selectedArtistAlbum, setSelectedArtistAlbum] = useState<any | null>(null);
   const [selectedAlbumTracks, setSelectedAlbumTracks] = useState<any[]>([]);
   const [isAlbumTracksLoading, setIsAlbumTracksLoading] = useState(false);
@@ -199,7 +199,8 @@ function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
 
-  const [toastData, setToastData] = useState<{ msg: string; icon: React.ReactNode; type: 'success' | 'error' } | null>(null);
+  const [toastData, setToastData] = useState<{ id?: number; msg: string; icon: React.ReactNode; type: 'success' | 'error' } | null>(null);
+  const toastIdRef = useRef(0);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isFetchingSuggestions, setIsFetchingSuggestions] = useState(false);
@@ -260,31 +261,40 @@ function App() {
 
   // ─── Debounced Search ───────────────────────────────────────
   const searchCacheRef = useRef<Record<string, any[]>>({});
-  const searchArtistCacheRef = useRef<Record<string, { name: string; avatar: string; subtitle: string; browseId?: string } | null>>({});
+  const searchArtistCacheRef = useRef<Record<string, { name: string; avatar: string; subtitle: string; browseId?: string; verified?: boolean }[]>>({});
 
-  const fetchOfficialArtistInfo = useCallback(async (query: string) => {
+  const fetchOfficialArtists = useCallback(async (query: string, limit = 6) => {
     const cleanQ = (query || '').trim();
-    if (cleanQ.length < 1) return null;
+    if (cleanQ.length < 1) return [];
     const hl = settingsRef.current?.language || settings?.language || 'en';
     const api = (window as any).electronAPI;
     try {
-      if (api?.searchYtmArtist) {
+      if (api?.searchYtmArtists) {
+        const list = await api.searchYtmArtists(cleanQ, hl, limit);
+        if (Array.isArray(list) && list.length > 0) return list;
+      } else if (api?.searchYtmArtist) {
         const res = await api.searchYtmArtist(cleanQ, hl);
-        if (res && res.avatar) return res;
+        if (res && res.name) return [res];
       }
       const httpRes = await fetch(`${API_BASE_URL}/api/artist/info?q=${encodeURIComponent(cleanQ)}&hl=${encodeURIComponent(hl)}`);
       if (httpRes.ok) {
         const d = await httpRes.json();
-        return d?.artist || null;
+        if (Array.isArray(d?.artists) && d.artists.length > 0) return d.artists.slice(0, limit);
+        if (d?.artist) return [d.artist];
       }
     } catch { }
-    return null;
+    return [];
   }, [settings?.language]);
+
+  const fetchOfficialArtistInfo = useCallback(async (query: string) => {
+    const list = await fetchOfficialArtists(query, 1);
+    return list[0] || null;
+  }, [fetchOfficialArtists]);
 
   useEffect(() => {
     if (searchQuery.length < 2) {
       setSuggestions([]);
-      setSearchTopArtist(null);
+      setSearchArtists([]);
       return;
     }
 
@@ -292,9 +302,9 @@ function App() {
     if (searchCacheRef.current[cacheKey]) {
       setSuggestions(searchCacheRef.current[cacheKey]);
       if (homeMode !== 'podcast' && cacheKey in searchArtistCacheRef.current) {
-        setSearchTopArtist(searchArtistCacheRef.current[cacheKey]);
+        setSearchArtists(searchArtistCacheRef.current[cacheKey]);
       } else {
-        setSearchTopArtist(null);
+        setSearchArtists([]);
       }
       return;
     }
@@ -308,7 +318,7 @@ function App() {
         let results: any[] = [];
 
         if (isPodcast) {
-          setSearchTopArtist(null);
+          setSearchArtists([]);
           // Podcast mode: Search iTunes podcasts directly (100% iTunes)
           const itunesSearchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(searchQuery)}&media=podcast&entity=podcast&limit=8`;
           let searchData: any = null;
@@ -347,16 +357,16 @@ function App() {
             }));
           }
         } else {
-          // Music mode: Search official YouTube Music audio + official Artist profile in parallel
+          // Music mode: Search official YouTube Music audio + official Artist profiles in parallel
           const effectiveQuery = preferAudio ? buildSmartSearchQuery(searchQuery) : searchQuery;
-          const artistInfoPromise = fetchOfficialArtistInfo(searchQuery);
+          const artistsPromise = fetchOfficialArtists(searchQuery, 6);
           let res = await fetch(`${API_BASE_URL}/api/search?q=${encodeURIComponent(effectiveQuery)}`, { signal: controller.signal });
           let data = await res.json();
           results = data.results || [];
-          artistInfoPromise.then((artistInfo) => {
+          artistsPromise.then((artistList) => {
             if (!controller.signal.aborted) {
-              searchArtistCacheRef.current[cacheKey] = artistInfo;
-              setSearchTopArtist(artistInfo);
+              searchArtistCacheRef.current[cacheKey] = artistList;
+              setSearchArtists(artistList);
             }
           }).catch(() => { });
 
@@ -1150,13 +1160,7 @@ function App() {
     const root = document.documentElement;
 
     // Font Settings (applied globally regardless of theme)
-    const fontMap: Record<string, string> = {
-      'Inter': "'Inter', sans-serif",
-      'Roboto': "'Roboto', sans-serif",
-      'Outfit': "'Outfit', sans-serif",
-      'monospace': "monospace"
-    };
-    root.style.setProperty('--global-font', fontMap[settings.fontFamily || 'Inter'] || fontMap['Inter']);
+    root.style.setProperty('--global-font', resolveAppFontFamily(settings.fontFamily));
 
     if (settings.borderRadiusMode === 'sharp') root.style.setProperty('--global-radius', '0px');
     else if (settings.borderRadiusMode === 'pill') root.style.setProperty('--global-radius', '24px');
@@ -1478,11 +1482,34 @@ function App() {
       isSyncingRef.current = true;
 
       const activeSong = currentSongRef.current;
-      const activeQueue = isGuest ? [] : (queueRef.current || []).slice(0, 50);
+      const hostFallbackAddedBy = {
+        id: discordUser.id,
+        name: discordUser.global_name || discordUser.username,
+        avatarUrl: getDiscordAvatar(discordUser) || getDefaultDiscordAvatar(discordUser.id, discordUser.username),
+      };
+      const activeQueue = isGuest
+        ? []
+        : (queueRef.current || []).slice(0, 50).map((s: any) => {
+            if (!s) return s;
+            const existingName = s.addedBy?.name || s.addedBy?.username;
+            if (s.addedBy && existingName && existingName !== 'undefined') {
+              return {
+                ...s,
+                addedBy: {
+                  id: s.addedBy.id || hostFallbackAddedBy.id,
+                  name: existingName,
+                  avatarUrl: s.addedBy.avatarUrl || s.addedBy.avatar || hostFallbackAddedBy.avatarUrl,
+                },
+              };
+            }
+            return s.isAutoplay ? s : { ...s, addedBy: hostFallbackAddedBy };
+          });
 
       if ((window as any).electronAPI) {
         try {
-          const avatar = discordUser.avatar ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png` : null;
+          const avatar = discordUser.avatar
+            ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.${String(discordUser.avatar).startsWith('a_') ? 'gif' : 'png'}`
+            : getDefaultDiscordAvatar(discordUser.id, discordUser.username);
           const isPlayingNow = audioRef.current ? !audioRef.current.paused : false;
 
           const progress = audioRef.current?.currentTime || 0;
@@ -1890,10 +1917,6 @@ function App() {
       navigate('qa-review');
     }
   }, []);
-  const [showLyricTranslation, setShowLyricTranslation] = useState(false);
-  const [translatedLyrics, setTranslatedLyrics] = useState<string[] | null>(null);
-  const [isTranslatingLyrics, setIsTranslatingLyrics] = useState(false);
-  const [showSidebarLyricsLangMenu, setShowSidebarLyricsLangMenu] = useState(false);
   const [plainLyrics, setPlainLyrics] = useState<string>('');
   const [lyricsOffset, setLyricsOffset] = useState<number>(0);
 
@@ -1968,20 +1991,10 @@ function App() {
   const [wrappedStoryIndex, setWrappedStoryIndex] = useState(0);
 
   useEffect(() => {
-    let timer: any;
-    if (showWrappedStory) {
-      if (wrappedStoryIndex < 8) {
-        timer = setTimeout(() => {
-          setWrappedStoryIndex(prev => prev + 1);
-        }, 5000);
-      }
-    }
-    return () => clearTimeout(timer);
-  }, [showWrappedStory, wrappedStoryIndex]);
-
-  useEffect(() => {
+    if (!showWrappedStory) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && showWrappedStory) {
+      // Arrow/space navigation lives inside WrappedStoryModal (slide count is dynamic)
+      if (e.key === 'Escape') {
         setShowWrappedStory(false);
       }
     };
@@ -1989,8 +2002,22 @@ function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showWrappedStory]);
 
-  const trackedSongIdsRef = useRef<Set<string>>(new Set());
   const songsPlayedInSessionRef = useRef<number>(0);
+  const playTrackerRef = useRef<{
+    sessionKey: string;
+    song: any | null;
+    accumulatedSec: number;
+    counted: boolean;
+    flushedSec: number;
+    lastTickAt: number;
+  }>({
+    sessionKey: `${Date.now()}_init`,
+    song: null,
+    accumulatedSec: 0,
+    counted: false,
+    flushedSec: 0,
+    lastTickAt: 0,
+  });
 
   // ─── Queue State Moved Up
 
@@ -2530,6 +2557,69 @@ function App() {
     }
   }, []);
 
+  const discordUserRef = useRef(discordUser);
+  discordUserRef.current = discordUser;
+
+  const refreshWrappedData = useCallback(async () => {
+    const api = (window as any).electronAPI;
+    if (!api?.getAnalytics) return;
+    try {
+      const uid = discordUserRef.current?.id;
+      const data = await api.getAnalytics(uid ? { userId: uid } : undefined);
+      if (data) setWrappedData(data);
+    } catch { }
+  }, []);
+
+  useEffect(() => {
+    refreshWrappedData();
+  }, [discordUser?.id, refreshWrappedData]);
+
+  const flushPlayTracking = useCallback((forceRefresh = false) => {
+    const tracker = playTrackerRef.current;
+    if (!tracker.song || !tracker.counted) return;
+    const maxDur = tracker.song.duration > 0 ? Math.round(tracker.song.duration * 1.1) : 7200;
+    const listenedSeconds = Math.min(Math.max(1, Math.round(tracker.accumulatedSec)), maxDur);
+    if (listenedSeconds > tracker.flushedSec) {
+      tracker.flushedSec = listenedSeconds;
+      const api = (window as any).electronAPI;
+      if (api?.trackSong) {
+        api.trackSong({
+          ...tracker.song,
+          playSessionKey: tracker.sessionKey,
+          listenedSeconds,
+          userId: discordUserRef.current?.id,
+        });
+      }
+      if (forceRefresh) {
+        refreshWrappedData();
+      }
+    }
+  }, [refreshWrappedData]);
+
+  const resetPlayTracker = useCallback(() => {
+    flushPlayTracking(true);
+    playTrackerRef.current = {
+      sessionKey: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      song: null,
+      accumulatedSec: 0,
+      counted: false,
+      flushedSec: 0,
+      lastTickAt: 0,
+    };
+  }, [flushPlayTracking]);
+
+  useEffect(() => {
+    const handleUnload = () => flushPlayTracking(false);
+    window.addEventListener('beforeunload', handleUnload);
+    return () => window.removeEventListener('beforeunload', handleUnload);
+  }, [flushPlayTracking]);
+
+  const openWrappedStory = useCallback(() => {
+    refreshWrappedData();
+    setWrappedStoryIndex(0);
+    setShowWrappedStory(true);
+  }, [refreshWrappedData]);
+
   // ─── Audio Setup ─────────────────────────────────────────────
   const setupAudioListeners = useCallback((audio: HTMLAudioElement) => {
     const handleTimeUpdate = () => {
@@ -2544,15 +2634,26 @@ function App() {
         }
       }
 
-      if (audio.currentTime >= 30 && currentSongRef.current) {
-        const songId = currentSongRef.current.id;
-        if (!trackedSongIdsRef.current.has(songId)) {
-          trackedSongIdsRef.current.add(songId);
-          songsPlayedInSessionRef.current += 1;
-
-          if ((window as any).electronAPI?.trackSong) {
-            (window as any).electronAPI.trackSong(currentSongRef.current);
+      if (!audio.paused && currentSongRef.current) {
+        const tracker = playTrackerRef.current;
+        const now = performance.now();
+        if (!tracker.song) {
+          tracker.song = currentSongRef.current;
+        }
+        if (tracker.lastTickAt > 0) {
+          const deltaSec = (now - tracker.lastTickAt) / 1000;
+          if (deltaSec > 0 && deltaSec < 2.0) {
+            tracker.accumulatedSec += deltaSec;
           }
+        }
+        tracker.lastTickAt = now;
+
+        const dur = currentSongRef.current.duration || audio.duration || 0;
+        const threshold = dur > 0 && dur < 50 ? Math.max(10, dur * 0.5) : 30;
+        if (!tracker.counted && tracker.accumulatedSec >= threshold) {
+          tracker.counted = true;
+          songsPlayedInSessionRef.current += 1;
+          flushPlayTracking(true);
 
           const interval = settingsRef.current?.vibeCheckInterval !== undefined ? settingsRef.current.vibeCheckInterval : 15;
           const isEnabled = settingsRef.current?.vibeCheckEnabled !== false;
@@ -2561,10 +2662,13 @@ function App() {
             setShowVibeCheck(true);
           }
         }
+      } else {
+        playTrackerRef.current.lastTickAt = 0;
       }
     };
     const handleEnded = () => {
       if (audioRef.current !== audio) return;
+      flushPlayTracking(true);
       handleNextRef.current(true);
     };
     const handleError = () => {
@@ -2807,7 +2911,7 @@ function App() {
       IconComponent = <UserCircle size={20} />;
     }
 
-    setToastData({ msg, icon: IconComponent, type });
+    setToastData({ id: ++toastIdRef.current, msg, icon: IconComponent, type });
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     toastTimeoutRef.current = setTimeout(() => setToastData(null), 1500);
   };
@@ -2851,6 +2955,7 @@ function App() {
       showToast(t('toastUnliked') || 'Dihapus dari Disukai');
       setLikedSongs(prev => prev.filter(s => !((song.id && s.id === song.id) || (s.title && s.title === song.title && s.artist === song.artist))));
     } else {
+      pulseMotionTarget('liked-songs');
       showToast(t('toastLiked') || 'Ditambahkan ke Disukai');
       setLikedSongs(prev => [song, ...prev]);
     }
@@ -2921,8 +3026,10 @@ function App() {
       ...song,
       addedBy: discordUser ? {
         id: discordUser.id,
+        name: discordUser.global_name || discordUser.username,
         username: discordUser.global_name || discordUser.username,
-        avatar: discordUser.avatar ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png` : null
+        avatarUrl: getDiscordAvatar(discordUser) || getDefaultDiscordAvatar(discordUser.id, discordUser.username),
+        avatar: getDiscordAvatar(discordUser) || null
       } : null
     };
     const updated = { ...pl, songs: [...pl.songs, songWithAddedBy] };
@@ -3256,18 +3363,27 @@ function App() {
 
   const handleAvatarError = (e: React.SyntheticEvent<HTMLImageElement>, discordId?: string | null, username?: string) => {
     const target = e.currentTarget;
+    const fallback = getDefaultDiscordAvatar(discordId, username);
+
+    // Prevent infinite error loops if live URL also fails
+    if (target.dataset.avatarRetried === '1') {
+      if (target.src !== fallback) {
+        target.src = fallback;
+      }
+      return;
+    }
+    target.dataset.avatarRetried = '1';
+
     if (discordId && (window as any).electronAPI?.getLiveDiscordAvatar) {
       (window as any).electronAPI.getLiveDiscordAvatar(discordId).then((liveUrl: string | null) => {
         if (liveUrl && liveUrl !== target.src) {
           target.src = liveUrl;
           return;
         }
-        const fallback = getDefaultDiscordAvatar(discordId, username);
         if (target.src !== fallback) {
           target.src = fallback;
         }
       }).catch(() => {
-        const fallback = getDefaultDiscordAvatar(discordId, username);
         if (target.src !== fallback) {
           target.src = fallback;
         }
@@ -3275,7 +3391,6 @@ function App() {
       return;
     }
 
-    const fallback = getDefaultDiscordAvatar(discordId, username);
     if (target.src !== fallback) {
       target.src = fallback;
     }
@@ -3283,7 +3398,10 @@ function App() {
 
   const getDiscordAvatar = (user: DiscordUser | null) => {
     if (!user) return null;
-    if (user.avatar) return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png`;
+    if (user.avatar) {
+      const ext = String(user.avatar).startsWith('a_') ? 'gif' : 'png';
+      return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}`;
+    }
     return getDefaultDiscordAvatar(user.id, user.username);
   };
 
@@ -3291,8 +3409,6 @@ function App() {
   const lastProfileSyncTimeRef = useRef<number>(0);
   const tRef = useRef(t);
   tRef.current = t;
-  const discordUserRef = useRef(discordUser);
-  discordUserRef.current = discordUser;
 
   const refreshDiscordProfile = useCallback(async (showNotification = false) => {
     const user = discordUserRef.current;
@@ -3311,8 +3427,11 @@ function App() {
       if ((window as any).electronAPI?.getLiveDiscordUser) {
         const live = await (window as any).electronAPI.getLiveDiscordUser(user.id);
         if (live && live.avatarUrl) {
-          const hashMatch = live.avatarUrl.match(/avatars\/[^/]+\/([a-f0-9]+)\./);
-          const freshAvatarHash = hashMatch ? hashMatch[1] : user.avatar;
+          const hashMatch = live.avatarUrl.match(/avatars\/[^/]+\/((?:a_)?[a-f0-9]+)\./i);
+          const isEmbedDefault = /embed\/avatars\//i.test(live.avatarUrl);
+          const freshAvatarHash = typeof live.avatar !== 'undefined'
+            ? (live.avatar || null)
+            : (isEmbedDefault ? null : (hashMatch ? hashMatch[1] : user.avatar));
 
           setDiscordUser(prev => {
             if (!prev) return null;
@@ -3360,8 +3479,8 @@ function App() {
           });
 
           const avatar = freshUser.avatar
-            ? `https://cdn.discordapp.com/avatars/${freshUser.id}/${freshUser.avatar}.png`
-            : null;
+            ? `https://cdn.discordapp.com/avatars/${freshUser.id}/${freshUser.avatar}.${String(freshUser.avatar).startsWith('a_') ? 'gif' : 'png'}`
+            : getDefaultDiscordAvatar(freshUser.id, freshUser.username);
 
           if ((window as any).electronAPI?.updateProfile) {
             await (window as any).electronAPI.updateProfile({
@@ -3634,6 +3753,7 @@ function App() {
 
   const executePlay = async (inputSong: any, startTime?: number) => {
     try {
+      resetPlayTracker();
       let song = { ...inputSong };
       // Guard: treat string "null" / "undefined" / empty as missing ID
       if (song.id && (String(song.id) === 'null' || String(song.id) === 'undefined' || String(song.id).trim() === '')) {
@@ -3653,7 +3773,6 @@ function App() {
         setIsPlaying(true);
         setLyricsData(null);
         setLyricsContributor(null);
-        setTranslatedLyrics(null);
         setLyricsOffset(0);
 
         const resumeTime = startTime !== undefined ? startTime : getSavedPodcastProgress(cleanSong.id);
@@ -3762,7 +3881,6 @@ function App() {
 
       setLyricsData(null);
       setLyricsContributor(null);
-      setTranslatedLyrics(null);
       setLyricsOffset(getSavedLyricsOffset(song.id) ?? 0);
 
       // 1. Update UI langsung agar terasa lebih cepat
@@ -4009,7 +4127,11 @@ function App() {
             const hq = hostUser.queue;
             const isSameQueue = (prev: any[]) =>
               prev.length === hq.length &&
-              prev.every((s, idx) => s?.id === hq[idx]?.id && s?.title === hq[idx]?.title);
+              prev.every((s, idx) =>
+                s?.id === hq[idx]?.id &&
+                s?.title === hq[idx]?.title &&
+                (s?.addedBy?.name || s?.addedBy?.username || '') === (hq[idx]?.addedBy?.name || hq[idx]?.addedBy?.username || '')
+              );
             setQueue(prev => (isSameQueue(prev) ? prev : hq));
             setOriginalQueue(prev => (isSameQueue(prev) ? prev : hq));
           }
@@ -4122,49 +4244,33 @@ function App() {
     };
   }, [showRomanized, lyricsData, settings?.performance?.disableAutoRomanization]);
 
-  // ─── Lyrics Translation Effect ───────────────────────────────
-  const handleChangeLyricsTargetLang = useCallback((lang: string) => {
-    setSettings((p: any) => {
-      const updated = { ...p, lyricsTargetLang: lang };
-      localStorage.setItem('donpollo_settings', JSON.stringify(updated));
-      return updated;
-    });
-    if (!showLyricTranslation) setShowLyricTranslation(true);
-  }, [showLyricTranslation]);
-
-  useEffect(() => {
-    if (!showLyricTranslation || !lyricsData || lyricsData.length === 0 || !currentSong?.id) {
-      if (!showLyricTranslation) setTranslatedLyrics(null);
-      return;
-    }
-    let cancelled = false;
-    const pref = settings.lyricsTargetLang || 'auto';
-    const targetLang = pref === 'auto' ? (settings.language || 'en') : pref;
-    setIsTranslatingLyrics(true);
-    translateLyricsLines(
-      currentSong.id,
-      lyricsData.map(l => l.isInstrumental ? '' : l.text),
-      targetLang
-    ).then(res => {
-      if (!cancelled) {
-        setTranslatedLyrics(res);
-        setIsTranslatingLyrics(false);
-      }
-    }).catch(() => {
-      if (!cancelled) setIsTranslatingLyrics(false);
-    });
-    return () => { cancelled = true; };
-  }, [showLyricTranslation, lyricsData, currentSong?.id, settings.language, settings.lyricsTargetLang]);
-
   const augmentSongWithUser = (song: any) => {
-    if (!discordUser) return song;
+    if (!song) return song;
+    const hostFallback = discordUser
+      ? {
+          id: discordUser.id,
+          name: discordUser.global_name || discordUser.username,
+          avatarUrl: getDiscordAvatar(discordUser) || getDefaultDiscordAvatar(discordUser.id, discordUser.username),
+        }
+      : null;
+
+    const rawName = song.addedBy?.name || song.addedBy?.username;
+    if (song.addedBy && rawName && rawName !== 'undefined') {
+      const id = song.addedBy.id || hostFallback?.id;
+      return {
+        ...song,
+        addedBy: {
+          id,
+          name: rawName,
+          avatarUrl: song.addedBy.avatarUrl || song.addedBy.avatar || (id ? getDefaultDiscordAvatar(id, rawName) : hostFallback?.avatarUrl),
+        },
+      };
+    }
+
+    if (!hostFallback) return song;
     return {
       ...song,
-      addedBy: {
-        id: discordUser.id,
-        name: discordUser.global_name || discordUser.username,
-        avatarUrl: discordUser.avatar ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png` : `https://ui-avatars.com/api/?name=${encodeURIComponent(discordUser.username)}`
-      }
+      addedBy: hostFallback,
     };
   };
 
@@ -4214,7 +4320,7 @@ function App() {
       return;
     }
 
-    const cleanedList = (list || []).map(s => formatTrackLikeSpotify(s));
+    const cleanedList = (list || []).map(s => augmentSongWithUser(formatTrackLikeSpotify(s)));
     let song = cleanedList[startIndex];
 
     // Reorder list so the clicked song is first, then wrapping around
@@ -4288,8 +4394,10 @@ function App() {
     const api = (window as any).electronAPI;
     if (!api?.syncLyricsOverlay) return;
 
+    const appFontFamily = settings.fontFamily || 'Inter';
+
     if (!currentSong) {
-      api.syncLyricsOverlay({ activeText: '♪ No song playing ♪', nextText: '', translatedText: '', isPlaying: false });
+      api.syncLyricsOverlay({ activeText: '♪ No song playing ♪', nextText: '', isPlaying: false, fontFamily: appFontFamily });
       return;
     }
 
@@ -4300,14 +4408,12 @@ function App() {
       const nextLineTime = idx < lyricsData.length - 1 ? lyricsData[idx + 1].time : duration;
       const effectiveProgress = progress - lyricsOffset;
       const getText = (l: any) => !l ? '' : (l.isInstrumental ? '• • •' : (showRomanized && l.romanizedText ? l.romanizedText : l.text));
-      const transText = showLyricTranslation && translatedLyrics?.[idx] ? translatedLyrics[idx] : '';
       const isRomanizedActive = Boolean(showRomanized && line.romanizedText);
       const activeWords = isRomanizedActive ? line.romanizedWords : line.words;
       const hasRealWords = Boolean(activeWords && activeWords.length > 0);
       api.syncLyricsOverlay({
         activeText: getText(line) || `${currentSong.title} — ${currentSong.artist}`,
         nextText: getText(nextLine),
-        translatedText: transText,
         songTitle: currentSong.title,
         artist: currentSong.artist,
         isPlaying,
@@ -4316,19 +4422,20 @@ function App() {
         lineEndTime: nextLineTime,
         currentTime: effectiveProgress,
         enhancedWords: hasRealWords ? activeWords : undefined,
+        fontFamily: appFontFamily,
       });
     } else {
       api.syncLyricsOverlay({
         activeText: `${currentSong.title} — ${currentSong.artist}`,
         nextText: plainLyrics && plainLyrics !== 'Lyrics not found.' ? plainLyrics.split('\n')[0] : '',
-        translatedText: '',
         songTitle: currentSong.title,
         artist: currentSong.artist,
         isPlaying,
         karaokeMode: false,
+        fontFamily: appFontFamily,
       });
     }
-  }, [isLyricsOverlayOpen, currentSong?.id, activeOverlayLyricIdx, lyricsData, showRomanized, showLyricTranslation, translatedLyrics, isPlaying, plainLyrics, duration, lyricsOffset]);
+  }, [isLyricsOverlayOpen, currentSong?.id, activeOverlayLyricIdx, lyricsData, showRomanized, isPlaying, plainLyrics, duration, lyricsOffset, settings.fontFamily]);
 
   const onHostSeekRef = useRef<(() => void) | null>(null);
   onHostSeekRef.current = () => {
@@ -4477,6 +4584,7 @@ function App() {
 
     // Mode: Loop 1 Lagu (Ulangi lagu ini terus-menerus) — untuk Guest, ikut loopMode Host!
     if (isAutomatic && ((!isPartyGuest && loopMode === 'one') || (isPartyGuest && hostLoopMode === 'one'))) {
+      resetPlayTracker();
       if (audioRef.current) {
         audioRef.current.currentTime = 0;
         audioRef.current.play().catch(() => { });
@@ -4531,7 +4639,7 @@ function App() {
   handleNextRef.current = handleNext;
 
   const playSingleSong = async (song: any) => {
-    let finalSong = song;
+    let finalSong = augmentSongWithUser(song);
     if (isGuest && activePartyId) {
       await (window as any).electronAPI.sendQueueRequest(activePartyId, discordUser?.id, discordUser?.global_name || discordUser?.username, finalSong);
       showToast(`Berhasil meminta Host untuk menambahkan "${finalSong.title}" ke antrean!`, 'success');
@@ -4679,14 +4787,15 @@ function App() {
     filter: 'popular' | 'newest',
     isPodcast: boolean = false,
     podcastId?: string,
-    feedUrlParam?: string
+    feedUrlParam?: string,
+    prefilledArtistInfo?: { name: string; avatar: string; subtitle: string; browseId?: string } | null
   ) => {
     const myFetchId = ++artistFetchIdRef.current;
     albumFetchIdRef.current++;
     setIsArtistLoading(true);
     setArtistSongs([]);
     setArtistAlbums([]);
-    setArtistOfficialInfo(null);
+    setArtistOfficialInfo(prefilledArtistInfo || null);
     setSelectedArtistAlbum(null);
     setSelectedAlbumTracks([]);
     setIsAlbumTracksLoading(false);
@@ -4878,12 +4987,14 @@ function App() {
           ? String(settingsRef.current.searchCountry).toUpperCase()
           : 'ID';
 
-      // Fetch official YouTube Music artist avatar & monthly audience in parallel
-      fetchOfficialArtistInfo(artist).then((info) => {
-        if (artistFetchIdRef.current === myFetchId && info) {
-          setArtistOfficialInfo(info);
-        }
-      }).catch(() => { });
+      // Fetch official YouTube Music artist avatar & monthly audience in parallel (skip overwrite if user selected a specific artist card)
+      if (!prefilledArtistInfo?.avatar) {
+        fetchOfficialArtistInfo(artist).then((info) => {
+          if (artistFetchIdRef.current === myFetchId && info) {
+            setArtistOfficialInfo(info);
+          }
+        }).catch(() => { });
+      }
 
       // Fetch official Artist Albums & EPs in parallel (non-blocking)
       (async () => {
@@ -5173,7 +5284,12 @@ function App() {
     }
   };
 
-  const openArtistPage = (artistName: string, podcastId?: string, feedUrl?: string) => {
+  const openArtistPage = (
+    artistName: string,
+    podcastId?: string,
+    feedUrl?: string,
+    prefilledArtistInfo?: { name: string; avatar: string; subtitle: string; browseId?: string } | null
+  ) => {
     const isPodcastMode = artistName.toLowerCase().endsWith('__podcast__');
     const cleanName = isPodcastMode ? artistName.slice(0, -11).trim() : artistName;
     setIsArtistPodcast(isPodcastMode);
@@ -5186,7 +5302,7 @@ function App() {
     navigate('artist', { artistName: cleanName });
     setArtistFilter('popular');
     setShowSuggestions(false);
-    fetchArtistSongs(cleanName, 'popular', isPodcastMode, podcastId, feedUrl);
+    fetchArtistSongs(cleanName, 'popular', isPodcastMode, podcastId, feedUrl, prefilledArtistInfo);
   };
 
   fetchArtistSongsRef.current = fetchArtistSongs;
@@ -5496,6 +5612,27 @@ function App() {
   }, []);
 
   // ─── Global Keyboard Shortcuts ───
+  const shortcutStateRef = useRef({
+    goBack,
+    goForward,
+    goHome,
+    isWidgetMode,
+    showCommandPalette,
+    isRightSidebarOpen,
+    rightSidebarMode,
+    showRomanized,
+  });
+  shortcutStateRef.current = {
+    goBack,
+    goForward,
+    goHome,
+    isWidgetMode,
+    showCommandPalette,
+    isRightSidebarOpen,
+    rightSidebarMode,
+    showRomanized,
+  };
+
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (showWordLyricsEditor) {
@@ -5527,7 +5664,7 @@ function App() {
       }
 
       // Command Palette (Ctrl+K or Cmd+K) — works everywhere
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K')) {
         e.preventDefault();
         setShowCommandPalette(prev => !prev);
         return;
@@ -5535,12 +5672,16 @@ function App() {
 
       // Escape key behavior
       if (e.key === 'Escape') {
-        if (showCommandPalette) {
+        if (shortcutStateRef.current.showCommandPalette) {
           setShowCommandPalette(false);
           return;
         }
         if (showShortcutsModal) {
           setShowShortcutsModal(false);
+          return;
+        }
+        if (shortcutStateRef.current.isWidgetMode) {
+          setIsWidgetMode(false);
           return;
         }
         if (isInput) {
@@ -5552,6 +5693,8 @@ function App() {
       // If user is currently typing in an input, do not capture shortcuts
       if (isInput) return;
 
+      const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
+
       // Toggle shortcuts modal (? or Ctrl+/)
       if (e.key === '?' || (e.key === '/' && (e.ctrlKey || e.metaKey))) {
         e.preventDefault();
@@ -5560,23 +5703,25 @@ function App() {
       }
 
       // Focus search (/)
-      if (e.key === '/' && !e.ctrlKey && !e.metaKey) {
+      if (e.key === '/' && !hasModifier) {
         e.preventDefault();
         searchInputRef.current?.focus();
         return;
       }
 
       // Space: Play / Pause
-      if (e.key === ' ') {
+      if (e.key === ' ' && !hasModifier) {
         e.preventDefault();
         togglePlayRef.current?.();
         return;
       }
 
-      // Seek or Next/Prev:
+      // Seek, Next/Prev, or History Back/Forward (Alt+Arrow)
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        if (e.altKey && !e.ctrlKey && !e.metaKey) {
+          shortcutStateRef.current.goForward();
+        } else if (e.ctrlKey || e.metaKey || e.shiftKey) {
           handleNextRef.current?.();
         } else if (!isGuestPartyRef.current && audioRef.current) {
           audioRef.current.currentTime = Math.min(audioRef.current.duration || 0, audioRef.current.currentTime + 5);
@@ -5588,7 +5733,9 @@ function App() {
 
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        if (e.altKey && !e.ctrlKey && !e.metaKey) {
+          shortcutStateRef.current.goBack();
+        } else if (e.ctrlKey || e.metaKey || e.shiftKey) {
           handlePrevRef.current?.();
         } else if (!isGuestPartyRef.current && audioRef.current) {
           audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
@@ -5599,7 +5746,7 @@ function App() {
       }
 
       // Volume Up: ArrowUp
-      if (e.key === 'ArrowUp') {
+      if (e.key === 'ArrowUp' && !hasModifier) {
         e.preventDefault();
         setVolume((v: number) => {
           const next = Math.min(1, +(v + 0.05).toFixed(2));
@@ -5610,13 +5757,63 @@ function App() {
       }
 
       // Volume Down: ArrowDown
-      if (e.key === 'ArrowDown') {
+      if (e.key === 'ArrowDown' && !hasModifier) {
         e.preventDefault();
         setVolume((v: number) => {
           const next = Math.max(0, +(v - 0.05).toFixed(2));
           if (audioRef.current) audioRef.current.volume = next;
           return next;
         });
+        return;
+      }
+
+      // Do not capture single-letter shortcuts when Ctrl/Alt/Meta is held (e.g., Ctrl+R, Ctrl+F, Ctrl+A)
+      if (hasModifier) return;
+
+      // F: Toggle Fullscreen Player
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        setIsWidgetMode(prev => !prev);
+        return;
+      }
+
+      // Q: Toggle Queue Sidebar / Switch to Queue
+      if (e.key === 'q' || e.key === 'Q') {
+        e.preventDefault();
+        const { isRightSidebarOpen: open, rightSidebarMode: mode } = shortcutStateRef.current;
+        if (!open || mode !== 'queue') {
+          setRightSidebarMode('queue');
+          setIsRightSidebarOpen(true);
+        } else {
+          setIsRightSidebarOpen(false);
+        }
+        return;
+      }
+
+      // Y: Toggle Lyrics Sidebar / Switch to Lyrics
+      if (e.key === 'y' || e.key === 'Y') {
+        e.preventDefault();
+        const { isRightSidebarOpen: open, rightSidebarMode: mode } = shortcutStateRef.current;
+        if (!open || mode !== 'lyrics') {
+          setRightSidebarMode('lyrics');
+          setIsRightSidebarOpen(true);
+        } else {
+          setIsRightSidebarOpen(false);
+        }
+        return;
+      }
+
+      // A: Toggle Romanization (A/文)
+      if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        setShowRomanized(!shortcutStateRef.current.showRomanized);
+        return;
+      }
+
+      // H: Go Home
+      if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault();
+        shortcutStateRef.current.goHome();
         return;
       }
 
@@ -5853,6 +6050,8 @@ function App() {
       setActivePage={setActivePage}
       navigate={navigate}
       approvedLyricsCount={profileApprovedLyricsCount}
+      wrappedData={wrappedData}
+      onOpenWrapped={openWrappedStory}
       handleAvatarError={handleAvatarError}
       startPlayingFromList={startPlayingFromList}
       handleContextMenu={handleContextMenu}
@@ -5966,6 +6165,7 @@ function App() {
       wrappedData={wrappedData}
       setWrappedStoryIndex={setWrappedStoryIndex}
       setShowWrappedStory={setShowWrappedStory}
+      onOpenWrapped={openWrappedStory}
       selectedVibeMood={selectedVibeMood}
       setSelectedVibeMood={setSelectedVibeMood}
       madeForYouPlaylists={madeForYouPlaylists}
@@ -6199,7 +6399,7 @@ function App() {
 
             <div className="library-list-container">
               {/* Liked Songs Fixed Item */}
-              <button className={`sidebar-list-item ${activePage === 'library' ? 'active' : ''}`} onClick={() => navigate('library')}>
+              <button data-motion-target="liked-songs" className={`sidebar-list-item ${activePage === 'library' ? 'active' : ''}`} onClick={() => navigate('library')}>
                 <div className="sidebar-item-img" style={{ background: 'linear-gradient(135deg, var(--accent-primary), #2a2a2a)' }}>
                   <Heart size={20} color="white" fill="white" />
                 </div>
@@ -6209,7 +6409,7 @@ function App() {
                 </div>
               </button>
 
-              <button className={`sidebar-list-item ${activePage === 'downloads' ? 'active' : ''}`} onClick={() => navigate('downloads')}>
+              <button data-motion-target="offline-vault" className={`sidebar-list-item ${activePage === 'downloads' ? 'active' : ''}`} onClick={() => navigate('downloads')}>
                 <div className="sidebar-item-img" style={{ background: 'linear-gradient(135deg, #00c6ff, #0072ff)' }}>
                   <FolderPlus size={20} color="white" />
                 </div>
@@ -6222,7 +6422,7 @@ function App() {
 
               {/* Playlists */}
               {playlists.filter(pl => pl.discordId === discordUser?.id || savedPlaylists.includes(pl.id) || pl.collaborators?.includes(discordUser?.id || '')).map(pl => (
-                <button key={pl.id} className={`sidebar-list-item ${(activePage === 'playlist-detail' && activePlaylistId === pl.id) ? 'active' : ''}`}
+                <button key={pl.id} data-motion-target={`playlist:${pl.id}`} className={`sidebar-list-item ${(activePage === 'playlist-detail' && activePlaylistId === pl.id) ? 'active' : ''}`}
                   onClick={() => {
                     setActivePlaylistId(pl.id);
                     navigate('playlist-detail', { playlistId: pl.id });
@@ -6245,6 +6445,7 @@ function App() {
                         const updated = { ...pl, songs: [...pl.songs, draggedGlobalSong] };
                         if ((window as any).electronAPI) await (window as any).electronAPI.savePlaylist(updated);
                         setPlaylists(prev => prev.map(p => p.id === pl.id ? updated : p));
+                        pulseMotionTarget(`playlist:${pl.id}`);
                         showToast(t('toastAddedToPlaylist', { playlist: pl.name }), 'playlist');
                       } else {
                         showToast(t('toastAlreadyInPlaylist'), 'error');
@@ -6255,7 +6456,7 @@ function App() {
                   }}
                   style={{
                     border: dragOverPlaylistId === pl.id ? '2px dashed var(--accent-primary)' : '2px solid transparent',
-                    background: dragOverPlaylistId === pl.id ? 'rgba(255,255,255,0.1)' : 'transparent',
+                    ...(dragOverPlaylistId === pl.id ? { background: 'rgba(255,255,255,0.1)' } : {}),
                     boxSizing: 'border-box'
                   }}
                 >
@@ -6398,7 +6599,7 @@ function App() {
         </div>
 
         {/* MAIN CONTENT */}
-        <div className="main-area">
+        <div className="main-area" data-nav-dir={navDir}>
           {isOffline && (
             <div className="offline-banner" style={{ background: 'linear-gradient(90deg, #f59e0b, #ef4444)', color: 'white', textAlign: 'center', padding: '8px 16px', fontWeight: '600', fontSize: '13px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', boxShadow: '0 4px 12px rgba(239, 68, 68, 0.25)', zIndex: 10 }}>
               <WifiOff size={16} /> <span>{t('offlineMode')} — Mode Offline aktif. Memutar musik dari Offline Vault / Cache lokal.</span>
@@ -6414,7 +6615,7 @@ function App() {
                     background: activePage === 'home' && settings.theme === 'minimalist' ? 'var(--accent-primary)' : '',
                     opacity: isOffline ? 0.5 : 1
                   }} title="Home"><Home size={20} /></button>
-                  <button className="btn-icon" onClick={() => navigate('library')} style={{
+                  <button data-motion-target="liked-songs" className="btn-icon" onClick={() => navigate('library')} style={{
                     color: activePage === 'library' ? (settings.theme === 'minimalist' ? 'var(--accent-text, black)' : 'var(--accent-primary)') : 'var(--text-primary)',
                     background: activePage === 'library' && settings.theme === 'minimalist' ? 'var(--accent-primary)' : ''
                   }} title={t('likedSongs') || 'Liked Songs'}><Heart size={20} /></button>
@@ -6422,7 +6623,7 @@ function App() {
                     color: (activePage === 'playlist' || activePage === 'playlist-detail') ? (settings.theme === 'minimalist' ? 'var(--accent-text, black)' : 'var(--accent-primary)') : 'var(--text-primary)',
                     background: (activePage === 'playlist' || activePage === 'playlist-detail') && settings.theme === 'minimalist' ? 'var(--accent-primary)' : ''
                   }} title={t('playlist') || 'Playlists'}><ListMusic size={20} /></button>
-                  <button className="btn-icon" onClick={() => navigate('downloads')} style={{
+                  <button data-motion-target="offline-vault" className="btn-icon" onClick={() => navigate('downloads')} style={{
                     color: activePage === 'downloads' ? (settings.theme === 'minimalist' ? 'var(--accent-text, black)' : 'var(--accent-primary)') : 'var(--text-primary)',
                     background: activePage === 'downloads' && settings.theme === 'minimalist' ? 'var(--accent-primary)' : ''
                   }} title={t('offlineVault') || 'Offline Vault'}><FolderPlus size={20} /></button>
@@ -6434,8 +6635,30 @@ function App() {
                 </div>
               )}
               <div className="nav-arrows" style={settings.theme === 'minimalist' ? { margin: 0 } : {}}>
-                <button className="arrow-btn" onClick={goBack} disabled={!canGoBack} style={{ opacity: canGoBack ? 1 : 0.3, cursor: canGoBack ? 'pointer' : 'default', transition: 'opacity 0.2s' }} title="Back"><ChevronLeft size={20} /></button>
-                <button className="arrow-btn" onClick={goForward} disabled={!canGoForward} style={{ opacity: canGoForward ? 1 : 0.3, cursor: canGoForward ? 'pointer' : 'default', transition: 'opacity 0.2s' }} title="Forward"><ChevronRight size={20} /></button>
+                <button
+                  className="arrow-btn"
+                  onClick={(e) => {
+                    if (canGoBack) pulseMotionClass(e.currentTarget, 'dp-nudge-prev', 260);
+                    goBack();
+                  }}
+                  disabled={!canGoBack}
+                  style={{ opacity: canGoBack ? 1 : 0.3, cursor: canGoBack ? 'pointer' : 'default', transition: 'opacity 0.2s' }}
+                  title="Back"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+                <button
+                  className="arrow-btn"
+                  onClick={(e) => {
+                    if (canGoForward) pulseMotionClass(e.currentTarget, 'dp-nudge-next', 260);
+                    goForward();
+                  }}
+                  disabled={!canGoForward}
+                  style={{ opacity: canGoForward ? 1 : 0.3, cursor: canGoForward ? 'pointer' : 'default', transition: 'opacity 0.2s' }}
+                  title="Forward"
+                >
+                  <ChevronRight size={20} />
+                </button>
               </div>
             </div>
 
@@ -6458,39 +6681,150 @@ function App() {
               {showSuggestions && searchQuery.length >= 2 && (
                 <div className="search-suggestions-dropdown">
                   {homeMode !== 'podcast' && (() => {
-                    const matchedSong =
-                      suggestions.find((s) => s?.artist && doesArtistMatch(s.artist, searchQuery) !== 'none') ||
-                      suggestions[0];
-                    const matchedArtistName =
-                      searchTopArtist?.name ||
-                      (matchedSong && doesArtistMatch(matchedSong.artist, searchQuery) !== 'none'
-                        ? matchedSong.artist
-                        : searchQuery.trim());
-                    const artistThumb = searchTopArtist?.avatar || '';
-                    const artistSub = searchTopArtist?.subtitle || `${t('seeAllSongsBy')} "${matchedArtistName}"`;
+                    const combinedArtists: { name: string; avatar: string; subtitle: string; browseId?: string; verified?: boolean }[] = [];
+                    const seenKeys = new Set<string>();
+                    const addArtist = (entry: { name: string; avatar: string; subtitle: string; browseId?: string; verified?: boolean }) => {
+                      const cleanName = (entry.name || '').trim();
+                      if (!cleanName || /^unknown(\s+artist)?$/i.test(cleanName)) return;
+                      const key = entry.browseId ? `id:${entry.browseId}` : `name:${cleanName.toLowerCase()}`;
+                      if (seenKeys.has(key)) return;
+                      seenKeys.add(key);
+                      combinedArtists.push({ ...entry, name: cleanName });
+                    };
+
+                    for (const a of searchArtists) {
+                      addArtist(a);
+                    }
+
+                    // Only fall back to song-result artists when no verified/official artist was returned
+                    if (combinedArtists.length === 0) {
+                      for (const s of suggestions) {
+                        if (!s?.artist) continue;
+                        const parts = String(s.artist).split(/\s*,\s*/).filter(Boolean);
+                        for (const p of parts) {
+                          if (doesArtistMatch(p, searchQuery) !== 'none') {
+                            addArtist({
+                              name: p.trim(),
+                              avatar: '',
+                              subtitle: `${t('seeAllSongsBy')} "${p.trim()}"`,
+                            });
+                          }
+                          if (combinedArtists.length >= 4) break;
+                        }
+                        if (combinedArtists.length >= 4) break;
+                      }
+                    }
+
+                    if (combinedArtists.length === 0) {
+                      const fallbackName = searchQuery.trim();
+                      addArtist({
+                        name: fallbackName,
+                        avatar: '',
+                        subtitle: `${t('seeAllSongsBy')} "${fallbackName}"`,
+                      });
+                    }
+
+                    if (combinedArtists.length === 1) {
+                      const top = combinedArtists[0];
+                      return (
+                        <div
+                          className="suggestion-top-artist-card"
+                          onMouseDown={e => e.preventDefault()}
+                          onClick={() => openArtistPage(top.name, undefined, undefined, top.avatar ? top : null)}
+                        >
+                          <div className="top-artist-avatar-wrap">
+                            {top.avatar ? (
+                              <img src={top.avatar} alt={top.name} className="top-artist-avatar" />
+                            ) : (
+                              <UserCircle size={24} />
+                            )}
+                          </div>
+                          <div className="top-artist-info">
+                            <div className="top-artist-name-row">
+                              <span className="top-artist-name">{top.name}</span>
+                              {top.verified && (
+                                <CheckCircle2 size={14} className="artist-verified-badge" aria-label="Verified Artist" />
+                              )}
+                              <span className="top-artist-pill">{t('artistLabelShort') || 'Artist'}</span>
+                            </div>
+                            <span className="top-artist-sub">{top.subtitle || `${t('seeAllSongsBy')} "${top.name}"`}</span>
+                          </div>
+                          <ChevronRight size={18} className="top-artist-chevron" />
+                        </div>
+                      );
+                    }
+
+                    const slideArtists = (dir: -1 | 1) => {
+                      const el = searchArtistsStripRef.current;
+                      if (!el) return;
+                      el.scrollBy({ left: dir * 220, behavior: 'smooth' });
+                    };
+
                     return (
-                      <div
-                        className="suggestion-top-artist-card"
-                        onMouseDown={e => e.preventDefault()}
-                        onClick={() => {
-                          openArtistPage(matchedArtistName);
-                        }}
-                      >
-                        <div className="top-artist-avatar-wrap">
-                          {artistThumb ? (
-                            <img src={artistThumb} alt={matchedArtistName} className="top-artist-avatar" />
-                          ) : (
-                            <UserCircle size={24} />
+                      <div className="suggestion-artists-section" onMouseDown={e => e.preventDefault()}>
+                        <div className="suggestion-artists-header">
+                          <div className="suggestion-artists-header-left">
+                            <span>{t('artistLabelShort') || 'Artist'}</span>
+                            <span className="suggestion-artists-count">{combinedArtists.length}</span>
+                          </div>
+                          {combinedArtists.length > 2 && (
+                            <div className="suggestion-artists-nav">
+                              <button
+                                type="button"
+                                className="suggestion-artists-nav-btn"
+                                onClick={(e) => { e.stopPropagation(); slideArtists(-1); }}
+                                aria-label="Slide artists left"
+                              >
+                                <ChevronLeft size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="suggestion-artists-nav-btn"
+                                onClick={(e) => { e.stopPropagation(); slideArtists(1); }}
+                                aria-label="Slide artists right"
+                              >
+                                <ChevronRight size={14} />
+                              </button>
+                            </div>
                           )}
                         </div>
-                        <div className="top-artist-info">
-                          <div className="top-artist-name-row">
-                            <span className="top-artist-name">{matchedArtistName}</span>
-                            <span className="top-artist-pill">{t('artistLabelShort') || 'Artist'}</span>
-                          </div>
-                          <span className="top-artist-sub">{artistSub}</span>
+                        <div
+                          ref={searchArtistsStripRef}
+                          className="suggestion-artists-strip"
+                          onWheel={(e) => {
+                            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                              e.currentTarget.scrollBy({ left: e.deltaY * 1.4, behavior: 'smooth' });
+                            }
+                          }}
+                        >
+                          {combinedArtists.map((artist, idx) => (
+                            <div
+                              key={artist.browseId || `${artist.name}-${idx}`}
+                              className="suggestion-artist-chip"
+                              title={artist.subtitle ? `${artist.name} • ${artist.subtitle}` : artist.name}
+                              onClick={() => openArtistPage(artist.name, undefined, undefined, artist.avatar ? artist : null)}
+                            >
+                              <div className="suggestion-artist-chip-avatar">
+                                {artist.avatar ? (
+                                  <img src={artist.avatar} alt={artist.name} />
+                                ) : (
+                                  <UserCircle size={22} />
+                                )}
+                              </div>
+                              <div className="suggestion-artist-chip-info">
+                                <span className="suggestion-artist-chip-name-row">
+                                  <span className="suggestion-artist-chip-name">{artist.name}</span>
+                                  {artist.verified && (
+                                    <CheckCircle2 size={12} className="artist-verified-badge" aria-label="Verified Artist" />
+                                  )}
+                                </span>
+                                <span className="suggestion-artist-chip-sub">
+                                  {artist.subtitle || (t('artistLabelShort') || 'Artist')}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                        <ChevronRight size={18} className="top-artist-chevron" />
                       </div>
                     );
                   })()}
@@ -6512,9 +6846,16 @@ function App() {
                   )}
 
                   {isFetchingSuggestions ? (
-                    <div className="suggestion-loading">
-                      <Loader2 size={14} className="spin-icon" />
-                      <span>{t('searching')}</span>
+                    <div className="dp-skeleton-suggest-list" aria-busy="true">
+                      {Array.from({ length: 4 }, (_, idx) => (
+                        <div key={idx} className="dp-skeleton-suggest-row">
+                          <div className="dp-skeleton dp-skeleton-thumb-sm" />
+                          <div className="dp-skeleton-lines">
+                            <div className="dp-skeleton dp-skeleton-line-lg" />
+                            <div className="dp-skeleton dp-skeleton-line-sm" />
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   ) : suggestions.length === 0 ? (
                     <div className="suggestion-empty">{t('noResults')} "{searchQuery}"</div>
@@ -6541,7 +6882,20 @@ function App() {
                           <div className="suggestion-info">
                             <div className="suggestion-title">{song.title}</div>
                             <div className="suggestion-artist-row">
-                              <span className="suggestion-artist">{song.artist}</span>
+                              {homeMode !== 'podcast' && !song.isPodcastShow && song.artist && !/^unknown(\s+artist)?$/i.test(String(song.artist).trim()) ? (
+                                <span
+                                  className="suggestion-artist suggestion-artist-link"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const firstArtist = String(song.artist).split(/\s*,\s*/)[0]?.trim() || song.artist;
+                                    openArtistPage(firstArtist);
+                                  }}
+                                >
+                                  {song.artist}
+                                </span>
+                              ) : (
+                                <span className="suggestion-artist">{song.artist}</span>
+                              )}
                               {homeMode === 'podcast' ? (
                                 <span className="suggestion-badge" style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: 'var(--text-secondary)' }}>
                                   <Mic2 size={10} strokeWidth={2.4} />
@@ -6590,10 +6944,12 @@ function App() {
                                   <Play size={15} fill="currentColor" />
                                 </button>
                                 <button
-                                  className={`suggestion-btn ${isLiked(song) ? 'liked' : ''}`}
+                                  className={`suggestion-btn dp-heart-btn ${isLiked(song) ? 'liked' : ''}`}
                                   title={isLiked(song) ? t('unlikeSong') : t('likeSong')}
                                   onClick={(e) => {
                                     e.stopPropagation();
+                                    const wasLiked = isLiked(song);
+                                    pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
                                     toggleLike(song);
                                   }}
                                 >
@@ -6604,6 +6960,11 @@ function App() {
                                   title={t('addToQueue')}
                                   onClick={(e) => {
                                     e.stopPropagation();
+                                    spawnTrackArc(
+                                      e.currentTarget,
+                                      isRightSidebarOpen || settings.theme === 'minimalist' ? 'queue-tab' : 'queue-toggle-btn',
+                                      getCleanThumbnail(song.thumbnail) || getHighResImage(song.cover)
+                                    );
                                     simulateLoading(async () => {
                                       if (isGuest && activePartyId) {
                                         await (window as any).electronAPI.sendQueueRequest(activePartyId, discordUser?.id, discordUser?.global_name || discordUser?.username, song);
@@ -6642,6 +7003,11 @@ function App() {
                                   onClick={async (e) => {
                                     e.stopPropagation();
                                     if ((window as any).electronAPI) {
+                                      spawnTrackArc(
+                                        e.currentTarget,
+                                        'offline-vault',
+                                        getCleanThumbnail(song.thumbnail) || getHighResImage(song.cover)
+                                      );
                                       let songToCache = { ...song };
                                       if (!songToCache.id) {
                                         showToast('Menyiapkan audio...', 'music');
@@ -6724,7 +7090,7 @@ function App() {
                   }}
                   title={t('myProfile')}
                 >
-                  <img src={discordUser.avatar ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png` : getDefaultDiscordAvatar(discordUser.id, discordUser.username)} alt="Profile" style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} onError={(e) => handleAvatarError(e, discordUser.id, discordUser.username)} />
+                  <img src={getDiscordAvatar(discordUser) || getDefaultDiscordAvatar(discordUser.id, discordUser.username)} alt="Profile" style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} onError={(e) => handleAvatarError(e, discordUser.id, discordUser.username)} />
                 </div>
               )}
               {updateStatus !== 'none' && (
@@ -6793,6 +7159,8 @@ function App() {
                   onPlayList={startPlayingFromList}
                   onPlaySong={playSingleSong}
                   handleContextMenu={handleContextMenu}
+                  handleAvatarError={handleAvatarError}
+                  getDefaultDiscordAvatar={getDefaultDiscordAvatar}
                   pauseMainPlayer={() => {
                     if (audioRef.current && !audioRef.current.paused) {
                       audioRef.current.pause();
@@ -6849,6 +7217,7 @@ function App() {
               setIsMuted={setIsMuted}
               volume={volume}
               setVolume={setVolume}
+              openArtistPage={openArtistPage}
               t={t}
             />
           )}
@@ -6919,12 +7288,6 @@ function App() {
           lyricsContributor={lyricsContributor}
           showRomanized={showRomanized}
           setShowRomanized={setShowRomanized}
-          showLyricTranslation={showLyricTranslation}
-          setShowLyricTranslation={setShowLyricTranslation}
-          translatedLyrics={translatedLyrics}
-          showSidebarLyricsLangMenu={showSidebarLyricsLangMenu}
-          setShowSidebarLyricsLangMenu={setShowSidebarLyricsLangMenu}
-          handleChangeLyricsTargetLang={handleChangeLyricsTargetLang}
           isLyricsOverlayOpen={isLyricsOverlayOpen}
           isLyricsOverlayLocked={isLyricsOverlayLocked}
           setShowWordLyricsEditor={setShowWordLyricsEditor}
@@ -7055,12 +7418,6 @@ function App() {
         updateAndSaveLyricsOffset={updateAndSaveLyricsOffset}
         showRomanized={showRomanized}
         setShowRomanized={setShowRomanized}
-        showLyricTranslation={showLyricTranslation}
-        setShowLyricTranslation={setShowLyricTranslation}
-        translatedLyrics={translatedLyrics}
-        isTranslatingLyrics={isTranslatingLyrics}
-        lyricsTargetLang={settings.lyricsTargetLang || 'auto'}
-        onChangeLyricsTargetLang={handleChangeLyricsTargetLang}
         widgetLyricsRef={widgetLyricsRef}
         handleUserScroll={handleUserScroll}
         jumpToLyric={jumpToLyric}
@@ -7089,7 +7446,9 @@ function App() {
                 }}>
                   <FolderPlus size={16} /> {t('addToPlaylist')}
                 </div>
-                <div className="context-menu-item" onClick={async () => {
+                <div className="context-menu-item" onClick={async (e) => {
+                  const queueTarget = isRightSidebarOpen || settings.theme === 'minimalist' ? 'queue-tab' : 'queue-toggle-btn';
+                  spawnTrackArc(e.currentTarget, queueTarget, getCleanThumbnail(contextMenu.song.thumbnail) || getHighResImage(contextMenu.song.cover));
                   if (isGuest && activePartyId) {
                     await (window as any).electronAPI.sendQueueRequest(activePartyId, discordUser?.id, discordUser?.global_name || discordUser?.username, contextMenu.song);
                     showToast(`Berhasil meminta Host untuk memutar ulang "${contextMenu.song.title}"!`, 'success');
@@ -7117,7 +7476,9 @@ function App() {
             ) : (
               <>
                 {!(isGuest && activePartyId) && (
-                  <div className="context-menu-item" onClick={() => {
+                  <div className="context-menu-item" onClick={(e) => {
+                    const queueTarget = isRightSidebarOpen || settings.theme === 'minimalist' ? 'queue-tab' : 'queue-toggle-btn';
+                    spawnTrackArc(e.currentTarget, queueTarget, getCleanThumbnail(contextMenu.song.thumbnail) || getHighResImage(contextMenu.song.cover));
                     const newQ = [...queue];
                     const augSong = augmentSongWithUser(contextMenu.song);
                     newQ.splice(currentIndex + 1, 0, augSong);
@@ -7129,7 +7490,9 @@ function App() {
                     <Play size={16} /> {t('playNext')}
                   </div>
                 )}
-                <div className="context-menu-item" onClick={async () => {
+                <div className="context-menu-item" onClick={async (e) => {
+                  const queueTarget = isRightSidebarOpen || settings.theme === 'minimalist' ? 'queue-tab' : 'queue-toggle-btn';
+                  spawnTrackArc(e.currentTarget, queueTarget, getCleanThumbnail(contextMenu.song.thumbnail) || getHighResImage(contextMenu.song.cover));
                   if (isGuest && activePartyId) {
                     await (window as any).electronAPI.sendQueueRequest(activePartyId, discordUser?.id, discordUser?.global_name || discordUser?.username, contextMenu.song);
                     showToast(`Berhasil meminta Host untuk menambahkan "${contextMenu.song.title}" ke antrean!`, 'success');
@@ -7156,8 +7519,9 @@ function App() {
                   <FolderPlus size={16} /> {t('addToPlaylist')}
                 </div>
                 {!contextMenu.song.isPodcast && (
-                  <div className="context-menu-item" onClick={() => {
+                  <div className="context-menu-item" onClick={(e) => {
                     if ((window as any).electronAPI?.cacheAudio) {
+                      spawnTrackArc(e.currentTarget, 'offline-vault', getCleanThumbnail(contextMenu.song.thumbnail) || getHighResImage(contextMenu.song.cover));
                       let streamUrl = `${API_BASE_URL}/api/stream?id=${contextMenu.song.id}`;
                       if (settings.audioQuality && settings.audioQuality !== 'auto') {
                         streamUrl += `&quality=${settings.audioQuality}`;
@@ -7226,7 +7590,7 @@ function App() {
 
       {/* Floating Download Manager UI */}
       {Object.keys(activeDownloads).length > 0 && (
-        <div style={{
+        <div className="dp-download-card" style={{
           position: 'fixed',
           bottom: currentSong ? '100px' : '20px',
           right: '24px',
@@ -7284,7 +7648,8 @@ function App() {
                     style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
                     onClick={() => {
                       if ((window as any).electronAPI?.trackMood) {
-                        (window as any).electronAPI.trackMood(mood);
+                        (window as any).electronAPI.trackMood({ mood, userId: discordUserRef.current?.id });
+                        refreshWrappedData();
                       }
                       setSelectedVibeMood(mood);
                       localStorage.setItem('donpollo_current_vibe', mood);
@@ -7315,7 +7680,21 @@ function App() {
           setWrappedStoryIndex={setWrappedStoryIndex}
           onClose={() => setShowWrappedStory(false)}
           discordUser={discordUser}
+          getDiscordAvatar={getDiscordAvatar}
+          getDefaultDiscordAvatar={getDefaultDiscordAvatar}
+          handleAvatarError={handleAvatarError}
+          pauseMainPlayer={() => {
+            if (audioRef.current && !audioRef.current.paused) {
+              audioRef.current.pause();
+            }
+            if (fadeAudioRef.current && !fadeAudioRef.current.paused) {
+              fadeAudioRef.current.pause();
+            }
+            setIsPlaying(false);
+          }}
+          isMuted={isMuted}
           apiBaseUrl={API_BASE_URL}
+          showToast={showToast}
           t={t}
           startPlayingFromList={startPlayingFromList}
         />

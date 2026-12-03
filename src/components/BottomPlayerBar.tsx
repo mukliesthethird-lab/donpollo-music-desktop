@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Heart,
   Shuffle,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AudioVisualizer } from './AudioVisualizer';
 import { getCleanThumbnail, getHighResImage } from '../utils/mediaHelpers';
+import { pulseMotionClass, pulseMotionTarget } from '../utils/actionMotion';
 
 interface BottomPlayerBarProps {
   currentSong: any;
@@ -50,6 +51,7 @@ interface BottomPlayerBarProps {
   setIsMuted: (val: boolean) => void;
   volume: number;
   setVolume: (val: number) => void;
+  openArtistPage: (artist: string, podcastId?: string, feedUrl?: string) => void;
   t: (key: any) => string;
 }
 
@@ -87,14 +89,62 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
   setIsMuted,
   volume,
   setVolume,
+  openArtistPage,
   t,
 }) => {
+  const trackDirRef = useRef<'next' | 'prev' | 'swap'>('swap');
+  const prevSongIdRef = useRef<string | undefined>(currentSong?.id);
+  const titleContainerRef = useRef<HTMLDivElement | null>(null);
+  const titleTextRef = useRef<HTMLSpanElement | null>(null);
+  const [titleOverflowPx, setTitleOverflowPx] = useState(0);
+  const [seekHover, setSeekHover] = useState<{ pct: number; time: number } | null>(null);
+
+  useEffect(() => {
+    if (currentSong?.id !== prevSongIdRef.current) {
+      prevSongIdRef.current = currentSong?.id;
+      // Reset to default swap for the next non-skip selection
+      const timer = window.setTimeout(() => {
+        trackDirRef.current = 'swap';
+      }, 320);
+      return () => window.clearTimeout(timer);
+    }
+  }, [currentSong?.id]);
+
+  useEffect(() => {
+    const measureOverflow = () => {
+      const box = titleContainerRef.current;
+      const txt = titleTextRef.current;
+      if (!box || !txt) {
+        setTitleOverflowPx(0);
+        return;
+      }
+      const diff = Math.ceil(txt.scrollWidth - box.clientWidth);
+      setTitleOverflowPx(diff > 6 ? diff : 0);
+    };
+    const raf = requestAnimationFrame(measureOverflow);
+    window.addEventListener('resize', measureOverflow);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', measureOverflow);
+    };
+  }, [currentSong?.id, currentSong?.title]);
+
+  const trackSlideClass =
+    trackDirRef.current === 'next'
+      ? 'dp-track-slide-next'
+      : trackDirRef.current === 'prev'
+        ? 'dp-track-slide-prev'
+        : 'dp-track-slide-swap';
+
+  const effectiveVolume = isMuted ? 0 : volume;
+  const isAutoplayOn = settings.autoplay !== false;
+
   return (
-    <div className="bottom-player-bar">
+    <div className={`bottom-player-bar ${isPlaying && currentSong ? 'is-playing' : ''}`}>
       <div className="player-left">
         {currentSong ? (
           <>
-            <div key={currentSong.id} className="player-cover-swap" style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginRight: '16px' }}>
+            <div key={currentSong.id} className={`player-cover-swap player-cover-wrap ${isPlaying ? 'is-playing' : 'is-paused'}`} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginRight: '16px' }}>
               <img
                 src={(getCleanThumbnail(currentSong.thumbnail) || getHighResImage(currentSong.cover))}
                 className="player-cover"
@@ -102,19 +152,67 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
                 decoding="async"
                 style={{
                   marginRight: 0,
-                  animation: isPlaying ? 'spin 12s linear infinite' : 'none',
+                  animation: 'spin 12s linear infinite',
+                  animationPlayState: isPlaying ? 'running' : 'paused',
                   borderRadius: '50%',
-                  border: '2px solid var(--surface-tertiary)',
-                  boxShadow: isPlaying ? '0 0 10px rgba(0, 255, 170, 0.2)' : 'none',
-                  transition: 'all 0.3s ease'
+                  border: isPlaying ? '2px solid var(--accent-primary)' : '2px solid var(--border-color)',
+                  transition: 'border-color 0.35s ease, box-shadow 0.45s ease'
                 }}
               />
             </div>
-            <div className="player-info">
-              <span className="player-title" title={currentSong.title}>{currentSong.title}</span>
-              <span className="player-artist" style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>{currentSong.artist}</span>
+            <div key={`info-${currentSong.id}`} className={`player-info ${trackSlideClass}`}>
+              <div
+                ref={titleContainerRef}
+                className={`player-title ${titleOverflowPx > 0 ? 'is-overflowing' : ''}`}
+                style={titleOverflowPx > 0 ? ({ '--title-overflow': `-${titleOverflowPx}px` } as React.CSSProperties) : undefined}
+                title={currentSong.title}
+              >
+                <span ref={titleTextRef} className="player-title-text">{currentSong.title}</span>
+              </div>
+              <span className="player-artist" title={currentSong.artist || ''}>
+                {(() => {
+                  const rawArtist = String(currentSong.artist || '').trim();
+                  if (!rawArtist || /^unknown(\s+artist)?$/i.test(rawArtist)) {
+                    return rawArtist;
+                  }
+                  if (currentSong.isPodcast) {
+                    return (
+                      <span
+                        className="player-artist-link"
+                        onClick={() => openArtistPage(`${rawArtist} ${currentSong.title}__podcast__`, currentSong.podcastId || currentSong.id, currentSong.feedUrl)}
+                      >
+                        {rawArtist}
+                      </span>
+                    );
+                  }
+                  const artists = rawArtist.split(/\s*,\s*/).filter(Boolean);
+                  return artists.map((name, i) => (
+                    <React.Fragment key={`${name}-${i}`}>
+                      {i > 0 && ', '}
+                      <span
+                        className="player-artist-link"
+                        onClick={() => openArtistPage(name)}
+                      >
+                        {name}
+                      </span>
+                    </React.Fragment>
+                  ));
+                })()}
+              </span>
             </div>
-            <button className={`chat-btn ${isLiked(currentSong.id) ? 'liked' : ''}`} style={{ color: isLiked(currentSong.id) ? 'var(--accent-primary)' : 'var(--text-secondary)', marginLeft: '12px' }} onClick={() => toggleLike(currentSong)} title={isLiked(currentSong.id) ? t('btnUnlike') : t('btnLike')}>
+            <button
+              className={`chat-btn dp-heart-btn ${isLiked(currentSong.id) ? 'liked' : ''}`}
+              style={{ color: isLiked(currentSong.id) ? 'var(--accent-primary)' : 'var(--text-secondary)', marginLeft: '12px' }}
+              onClick={(e) => {
+                const wasLiked = isLiked(currentSong.id);
+                pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
+                if (!wasLiked) {
+                  pulseMotionTarget('liked-songs');
+                }
+                toggleLike(currentSong);
+              }}
+              title={isLiked(currentSong.id) ? t('btnUnlike') : t('btnLike')}
+            >
               <Heart size={16} fill={isLiked(currentSong.id) ? 'currentColor' : 'none'} />
             </button>
           </>
@@ -125,11 +223,22 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
 
       <div className="player-center">
         <div className="player-controls">
-          <button className="chat-btn" onClick={toggleShuffle} style={{ color: isShuffled ? 'var(--accent-primary)' : 'var(--text-secondary)' }} title={t('btnShuffle')}><Shuffle size={18} /></button>
+          <button
+            className={`chat-btn dp-deck-toggle ${isShuffled ? 'is-on' : ''}`}
+            onClick={(e) => {
+              pulseMotionClass(e.currentTarget, 'dp-shuffle-weave', 360);
+              toggleShuffle();
+            }}
+            style={{ color: isShuffled ? 'var(--accent-primary)' : 'var(--text-secondary)' }}
+            title={t('btnShuffle')}
+          >
+            <Shuffle size={18} />
+          </button>
           {currentSong?.isPodcast && !(isGuest && activePartyId) && (
             <button
               className="chat-btn"
-              onClick={() => {
+              onClick={(e) => {
+                pulseMotionClass(e.currentTarget, 'dp-nudge-prev', 280);
                 if (audioRef.current) {
                   const nextT = Math.max(0, audioRef.current.currentTime - 15);
                   audioRef.current.currentTime = nextT;
@@ -142,15 +251,51 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
               -15s
             </button>
           )}
-          <button className="chat-btn" onClick={handlePrev} disabled={(loopMode === 'off' && currentIndex <= 0) || (isGuest && !!activePartyId)} style={{ opacity: ((loopMode === 'off' && currentIndex <= 0) || (isGuest && !!activePartyId)) ? 0.3 : 1, cursor: (isGuest && activePartyId) ? 'not-allowed' : 'pointer' }} title={t('btnPrevious')}><SkipBack size={22} fill="currentColor" /></button>
-          <button className="chat-play-btn" onClick={togglePlay} disabled={!currentSong || (isGuest && !!activePartyId)} style={{ opacity: (!currentSong || (isGuest && !!activePartyId)) ? 0.3 : 1, cursor: (isGuest && activePartyId) ? 'not-allowed' : 'pointer' }} title={isPlaying ? t('btnPause') : t('btnPlay')}>
-            {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" style={{ marginLeft: '4px' }} />}
+          <button
+            className="chat-btn"
+            onClick={(e) => {
+              trackDirRef.current = 'prev';
+              pulseMotionClass(e.currentTarget, 'dp-nudge-prev', 280);
+              handlePrev();
+            }}
+            disabled={(loopMode === 'off' && currentIndex <= 0) || (isGuest && !!activePartyId)}
+            style={{ opacity: ((loopMode === 'off' && currentIndex <= 0) || (isGuest && !!activePartyId)) ? 0.3 : 1, cursor: (isGuest && activePartyId) ? 'not-allowed' : 'pointer' }}
+            title={t('btnPrevious')}
+          >
+            <SkipBack size={22} fill="currentColor" />
           </button>
-          <button className="chat-btn" onClick={handleNext} disabled={(loopMode === 'off' && settings.autoplay === false && currentIndex >= queueLength - 1) || (isGuest && !!activePartyId)} style={{ opacity: ((loopMode === 'off' && settings.autoplay === false && currentIndex >= queueLength - 1) || (isGuest && !!activePartyId)) ? 0.3 : 1, cursor: (isGuest && activePartyId) ? 'not-allowed' : 'pointer' }} title={t('btnNext')}><SkipForward size={22} fill="currentColor" /></button>
+          <button
+            className="chat-play-btn"
+            onClick={(e) => {
+              pulseMotionClass(e.currentTarget, 'dp-play-ring', 380);
+              togglePlay();
+            }}
+            disabled={!currentSong || (isGuest && !!activePartyId)}
+            style={{ opacity: (!currentSong || (isGuest && !!activePartyId)) ? 0.3 : 1, cursor: (isGuest && activePartyId) ? 'not-allowed' : 'pointer' }}
+            title={isPlaying ? t('btnPause') : t('btnPlay')}
+          >
+            <span key={isPlaying ? 'pause' : 'play'} className="dp-play-icon-morph">
+              {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" style={{ marginLeft: '3px' }} />}
+            </span>
+          </button>
+          <button
+            className="chat-btn"
+            onClick={(e) => {
+              trackDirRef.current = 'next';
+              pulseMotionClass(e.currentTarget, 'dp-nudge-next', 280);
+              handleNext();
+            }}
+            disabled={(loopMode === 'off' && settings.autoplay === false && currentIndex >= queueLength - 1) || (isGuest && !!activePartyId)}
+            style={{ opacity: ((loopMode === 'off' && settings.autoplay === false && currentIndex >= queueLength - 1) || (isGuest && !!activePartyId)) ? 0.3 : 1, cursor: (isGuest && activePartyId) ? 'not-allowed' : 'pointer' }}
+            title={t('btnNext')}
+          >
+            <SkipForward size={22} fill="currentColor" />
+          </button>
           {currentSong?.isPodcast && !(isGuest && activePartyId) && (
             <button
               className="chat-btn"
-              onClick={() => {
+              onClick={(e) => {
+                pulseMotionClass(e.currentTarget, 'dp-nudge-next', 280);
                 if (audioRef.current) {
                   const nextT = Math.min(audioRef.current.duration || duration, audioRef.current.currentTime + 30);
                   audioRef.current.currentTime = nextT;
@@ -163,7 +308,17 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
               +30s
             </button>
           )}
-          <button className="chat-btn" onClick={toggleLoopMode} style={{ color: loopMode !== 'off' ? 'var(--accent-primary)' : 'var(--text-secondary)' }} title={loopMode === 'all' ? t('loopPlaylist') : loopMode === 'one' ? t('loopOne') : t('loopOff')}>{loopMode === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}</button>
+          <button
+            className={`chat-btn dp-deck-toggle ${loopMode !== 'off' ? 'is-on' : ''}`}
+            onClick={(e) => {
+              pulseMotionClass(e.currentTarget, loopMode === 'all' ? 'dp-loop-one-snap' : 'dp-loop-ratchet', 340);
+              toggleLoopMode();
+            }}
+            style={{ color: loopMode !== 'off' ? 'var(--accent-primary)' : 'var(--text-secondary)' }}
+            title={loopMode === 'all' ? t('loopPlaylist') : loopMode === 'one' ? t('loopOne') : t('loopOff')}
+          >
+            {loopMode === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
+          </button>
           {currentSong?.isPodcast && !(isGuest && activePartyId) && (
             <button
               onClick={() => {
@@ -180,13 +335,34 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
                 fontSize: '11px', fontWeight: 700, cursor: 'pointer', marginLeft: '4px'
               }}
             >
-              {podcastSpeed}x
+              <span key={podcastSpeed} className="dp-speed-flip">{podcastSpeed}x</span>
             </button>
           )}
         </div>
         <div className="player-progress-container">
           <span className="chat-time">{formatTime(progress)}</span>
-          <div className="chat-progress-bar" onClick={(e) => { if (isGuest && activePartyId) return; handleSeek(e); }} style={{ cursor: (isGuest && activePartyId) ? 'default' : 'pointer' }}>
+          <div
+            className="chat-progress-bar"
+            onClick={(e) => {
+              if (isGuest && activePartyId) return;
+              pulseMotionClass(e.currentTarget, 'dp-seek-detent', 300);
+              handleSeek(e);
+            }}
+            onMouseMove={(e) => {
+              if (!duration || (isGuest && activePartyId)) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width <= 0) return;
+              const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              setSeekHover({ pct: pct * 100, time: pct * duration });
+            }}
+            onMouseLeave={() => setSeekHover(null)}
+            style={{ cursor: (isGuest && activePartyId) ? 'default' : 'pointer' }}
+          >
+            {seekHover && duration > 0 && !(isGuest && activePartyId) && (
+              <div className="seek-hover-tooltip" style={{ left: `${seekHover.pct}%` }}>
+                {formatTime(seekHover.time)}
+              </div>
+            )}
             <div className="chat-progress-fill" style={{ width: duration ? `${(progress / duration) * 100}%` : '0%' }}>
               <div className="chat-progress-thumb"></div>
             </div>
@@ -202,44 +378,27 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
           </div>
         )}
         <button
+          className={`autoplay-toggle-pill ${isAutoplayOn ? 'is-on' : ''}`}
           onClick={() => {
-            const newVal = !(settings.autoplay !== false);
+            const newVal = !isAutoplayOn;
             const nextSettings = { ...settings, autoplay: newVal };
             setSettings(nextSettings);
             localStorage.setItem('donpollo_settings', JSON.stringify(nextSettings));
           }}
-          title={`${t('autoplayLabel')}: ${settings.autoplay !== false ? 'ON' : 'OFF'}`}
+          title={`${t('autoplayLabel')}: ${isAutoplayOn ? 'ON' : 'OFF'}`}
           style={{
-            width: '34px',
-            height: '18px',
-            borderRadius: '999px',
-            border: 'none',
-            padding: '2px',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            backgroundColor: settings.autoplay !== false ? 'var(--accent-primary)' : 'rgba(255, 255, 255, 0.22)',
-            transition: 'background-color 0.2s ease',
-            position: 'relative',
-            flexShrink: 0,
+            backgroundColor: isAutoplayOn ? 'var(--accent-primary)' : 'rgba(255, 255, 255, 0.22)',
           }}
         >
           <span
+            className="autoplay-toggle-knob"
             style={{
-              width: '14px',
-              height: '14px',
-              borderRadius: '50%',
-              backgroundColor: settings.autoplay !== false ? 'var(--accent-text, #000000)' : '#ffffff',
-              color: settings.autoplay !== false ? 'var(--accent-primary)' : '#1a1a1a',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transform: settings.autoplay !== false ? 'translateX(16px)' : 'translateX(0px)',
-              transition: 'transform 0.2s ease',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.4)',
+              backgroundColor: isAutoplayOn ? 'var(--accent-text, #000000)' : '#ffffff',
+              color: isAutoplayOn ? 'var(--accent-primary)' : '#1a1a1a',
+              transform: isAutoplayOn ? 'translateX(16px)' : 'translateX(0px)',
             }}
           >
-            {settings.autoplay !== false ? (
+            {isAutoplayOn ? (
               <Play size={8} fill="currentColor" style={{ marginLeft: '1px' }} />
             ) : (
               <Pause size={8} fill="currentColor" />
@@ -247,18 +406,49 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
           </span>
         </button>
         {settings.theme !== 'minimalist' && (
-          <button className="chat-btn" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} style={{ color: isRightSidebarOpen ? 'var(--accent-primary)' : 'var(--text-secondary)' }} title={isRightSidebarOpen ? t('btnHideSidebar') : t('btnSidebar')}>
+          <button
+            className="chat-btn"
+            data-motion-target="queue-toggle-btn"
+            onClick={(e) => {
+              pulseMotionClass(e.currentTarget, isRightSidebarOpen ? 'dp-nudge-next' : 'dp-nudge-prev', 260);
+              setIsRightSidebarOpen(!isRightSidebarOpen);
+            }}
+            style={{ color: isRightSidebarOpen ? 'var(--accent-primary)' : 'var(--text-secondary)' }}
+            title={isRightSidebarOpen ? t('btnHideSidebar') : t('btnSidebar')}
+          >
             <PanelRight size={20} />
           </button>
         )}
         <button className="chat-btn" onClick={() => setIsWidgetMode(true)} title={t('btnFullscreen')}><Maximize2 size={16} /></button>
         <div className="player-volume-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: '16px' }} title={t('btnVolume')}>
-          <button className="chat-btn" onClick={() => setIsMuted(!isMuted)} title={isMuted || volume === 0 ? t('btnVolume') : t('btnMute')}>
+          <button
+            className="chat-btn"
+            onClick={(e) => {
+              const nextMuted = !isMuted;
+              pulseMotionClass(e.currentTarget, nextMuted ? 'dp-mute-cut' : 'dp-unmute-lift', 280);
+              setIsMuted(nextMuted);
+            }}
+            title={isMuted || volume === 0 ? t('btnVolume') : t('btnMute')}
+          >
             {isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
-          <input type="range" min="0" max="1" step="0.01" value={isMuted ? 0 : volume}
-            onChange={e => { setVolume(parseFloat(e.target.value)); if (isMuted) setIsMuted(false); }}
-            style={{ width: '80px', height: '4px', cursor: 'pointer', accentColor: 'var(--accent-primary)' }} />
+          <div className="player-volume-slider-wrap">
+            <div className="player-volume-track">
+              <div className="player-volume-fill" style={{ width: `${Math.round(effectiveVolume * 100)}%` }}>
+                <span className="player-volume-thumb" />
+              </div>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={effectiveVolume}
+              onChange={e => { setVolume(parseFloat(e.target.value)); if (isMuted) setIsMuted(false); }}
+              className="player-volume-input"
+              aria-label="Volume"
+            />
+          </div>
         </div>
       </div>
     </div>

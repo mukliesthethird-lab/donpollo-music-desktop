@@ -107,7 +107,7 @@ export const SoundMap: React.FC<SoundMapProps> = ({
   };
 
   const getMapColors = () => {
-    if (theme === 'minimalist') return { default: '#e2e8f0', hover: '#cbd5e1', pressed: '#94a3b8', stroke: '#ffffff' };
+    if (theme === 'minimalist') return { default: '#262629', hover: '#3f3f46', pressed: 'var(--accent-primary)', stroke: '#141416' };
     if (theme === 'vibrant') return { default: 'rgba(255,255,255,0.2)', hover: 'rgba(255,255,255,0.4)', pressed: 'var(--accent-primary)', stroke: 'transparent' };
     return { default: '#1e293b', hover: 'var(--accent-primary)', pressed: '#4db8ff', stroke: '#0f172a' };
   };
@@ -115,7 +115,7 @@ export const SoundMap: React.FC<SoundMapProps> = ({
   const colors = getMapColors();
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: theme === 'minimalist' ? '#f8fafc' : 'transparent', borderRadius: '12px', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: 'transparent', borderRadius: '12px', display: 'flex', flexDirection: 'column' }}>
       {/* Top Left Header */}
       <div style={{ position: 'absolute', top: '24px', left: '24px', zIndex: 10, pointerEvents: 'none' }}>
         <h1 className="story-title" style={{ margin: 0, fontSize: '32px' }}>{t('soundMap') || 'Sound Map'}</h1>
@@ -132,7 +132,7 @@ export const SoundMap: React.FC<SoundMapProps> = ({
                   display: 'inline-flex', alignItems: 'center', gap: '5px',
                   background: 'var(--accent-primary)', color: theme === 'minimalist' ? '#000' : '#fff',
                   border: 'none', borderRadius: '999px', padding: '4px 10px',
-                  fontSize: '11px', fontWeight: 700, cursor: 'pointer'
+                  fontSize: '11px', fontWeight: 600, cursor: 'pointer'
                 }}
               >
                 <Play size={11} fill="currentColor" /> {t('soundMapPlayTopMix') || 'Play Top Mix'}
@@ -204,7 +204,7 @@ export const SoundMap: React.FC<SoundMapProps> = ({
                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
               >
                 <span>{c.name}</span>
-                <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 700 }}>{c.code}</span>
+                <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{c.code}</span>
               </div>
             ))}
           </div>
@@ -257,7 +257,7 @@ export const SoundMap: React.FC<SoundMapProps> = ({
                       stroke: colors.stroke,
                       strokeWidth: 0.5,
                       outline: 'none',
-                      transition: 'all 250ms'
+                      transition: 'fill 200ms ease'
                     },
                     hover: {
                       fill: colors.hover,

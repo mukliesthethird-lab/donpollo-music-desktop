@@ -20,10 +20,14 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const smoothedRef = useRef<Float32Array>(new Float32Array(barCount));
+  const peaksRef = useRef<Float32Array>(new Float32Array(barCount));
+  const peakHoldRef = useRef<Float32Array>(new Float32Array(barCount));
 
   useEffect(() => {
     if (smoothedRef.current.length !== barCount) {
       smoothedRef.current = new Float32Array(barCount);
+      peaksRef.current = new Float32Array(barCount);
+      peakHoldRef.current = new Float32Array(barCount);
     }
   }, [barCount]);
 
@@ -45,10 +49,11 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
     let running = true;
 
     const shouldPauseHidden = () => document.body.classList.contains('ram-pause-hidden');
+    const animationsDisabled = () => document.body.classList.contains('ram-no-animations');
 
     const draw = () => {
       if (!running) return;
-      if (shouldPauseHidden() && document.hidden) {
+      if (animationsDisabled() || (shouldPauseHidden() && document.hidden)) {
         rafRef.current = null;
         return;
       }
@@ -86,11 +91,17 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       const barWidth = Math.max(2 * dpr, (w - totalGap) / barCount);
 
       let hasActiveEnergy = false;
+      const capHeight = Math.max(1.5 * dpr, (variant === 'theater' ? 2.5 : 1.8) * dpr);
+      const capGap = 2.5 * dpr;
+
+      // Vertical theme gradient: brighter crown -> translucent base
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, accent);
+      grad.addColorStop(1, accent);
 
       for (let i = 0; i < barCount; i++) {
         let target = 0;
         if (analyser && dataArray && isPlaying) {
-          // Focus on musical frequency range (skip very highest bins which are often empty)
           const usableBins = Math.max(barCount, Math.floor(dataArray.length * 0.72));
           const binIndex = Math.min(dataArray.length - 1, Math.floor((i / barCount) * usableBins));
           target = dataArray[binIndex] / 255;
@@ -98,17 +109,36 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
 
         // Smooth attack / decay
         const prev = smoothedRef.current[i] || 0;
-        const next = target > prev ? prev + (target - prev) * 0.45 : prev * 0.86;
+        const next = target > prev ? prev + (target - prev) * 0.46 : prev * 0.86;
         smoothedRef.current[i] = next;
 
-        if (next > 0.01) hasActiveEnergy = true;
+        // Floating Hi-Fi peak-hold physics
+        let peak = peaksRef.current[i] || 0;
+        let hold = peakHoldRef.current[i] || 0;
+        if (next >= peak) {
+          peak = next;
+          hold = 10; // hold briefly at crest before floating down
+        } else if (hold > 0) {
+          hold -= 1;
+        } else {
+          peak = Math.max(next, peak - 0.014);
+        }
+        peaksRef.current[i] = peak;
+        peakHoldRef.current[i] = hold;
 
-        const barH = Math.max(2 * dpr, next * (h * 0.92));
+        if (next > 0.01 || peak > 0.015) hasActiveEnergy = true;
+
+        const maxBarH = h - capHeight - capGap;
+        const barH = Math.max(2 * dpr, next * Math.max(4 * dpr, maxBarH * 0.94));
         const x = i * (barWidth + gap);
         const y = h - barH;
 
-        ctx.fillStyle = accent;
-        ctx.globalAlpha = variant === 'theater' ? 0.35 + next * 0.55 : 0.25 + next * 0.55;
+        const barGrad = ctx.createLinearGradient(0, y, 0, h);
+        barGrad.addColorStop(0, accent);
+        barGrad.addColorStop(1, 'transparent');
+
+        ctx.fillStyle = barGrad;
+        ctx.globalAlpha = variant === 'theater' ? 0.55 + next * 0.42 : 0.45 + next * 0.5;
 
         const radius = Math.min(barWidth / 2, 3 * dpr);
         ctx.beginPath();
@@ -118,6 +148,21 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
           ctx.rect(x, y, barWidth, barH);
         }
         ctx.fill();
+
+        // Draw floating peak-hold cap when bar has active energy
+        if (peak > 0.03) {
+          const peakBarH = Math.max(2 * dpr, peak * Math.max(4 * dpr, maxBarH * 0.94));
+          const capY = Math.max(0, h - peakBarH - capGap - capHeight);
+          ctx.fillStyle = grad;
+          ctx.globalAlpha = Math.min(0.95, 0.35 + peak * 0.65);
+          ctx.beginPath();
+          if (ctx.roundRect) {
+            ctx.roundRect(x, capY, barWidth, capHeight, capHeight / 2);
+          } else {
+            ctx.rect(x, capY, barWidth, capHeight);
+          }
+          ctx.fill();
+        }
       }
 
       ctx.globalAlpha = 1;

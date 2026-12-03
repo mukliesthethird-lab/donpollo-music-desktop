@@ -3,6 +3,8 @@ export type Language = 'id' | 'en' | 'ja' | 'ko';
 type TranslationKeys = {
 
   // Login
+  loginHeroTitle1: string;
+  loginHeroTitle2: string;
   loginHeroSubtitle: string;
   loginWelcome: string;
   loginWelcomeDesc: string;
@@ -10,6 +12,9 @@ type TranslationKeys = {
   loginFeat2: string;
   loginFeat3: string;
   loginBtn: string;
+  loginOr: string;
+  loginGuestBtn: string;
+  loginSecurityNote: string;
   loginRequired: string;
 
   // Nav / Sidebar
@@ -501,6 +506,7 @@ type TranslationKeys = {
   vibeIntervalSongs: string;
   vibeIntervalManual: string;
   topSongs: string;
+  topArtists: string;
   topMood: string;
   totalListenTime: string;
   storyWelcome: string;
@@ -516,6 +522,78 @@ type TranslationKeys = {
   storyFinalWrap: string;
   playYourTopSongs: string;
   viewYourStory: string;
+  storyTimeSpent: string;
+  storyMinutesUnit: string;
+  storyYourVibe: string;
+  storyTopSongIntro: string;
+  storyBy: string;
+  storyYourTopArtist: string;
+  storyPlays: string;
+  storyNoMood: string;
+  openWrappedBtn: string;
+  wrappedSaveCard: string;
+  wrappedCopyCard: string;
+  wrappedSavedToast: string;
+  wrappedCopiedToast: string;
+  wrappedExportFailed: string;
+  wrappedPlaysWord: string;
+  wrappedUniqueSongsShort: string;
+  wrappedRecapSub: string;
+  wrappedMinutesShort: string;
+  wrappedHoursShort: string;
+  wrappedTopTrackLabel: string;
+  wrappedLocale: string;
+  wrappedIntroKicker: string;
+  wrappedIntroCaption: string;
+  wrappedClockKicker: string;
+  wrappedClockPeak: string;
+  wrappedPersonaMorning: string;
+  wrappedPersonaDay: string;
+  wrappedPersonaEvening: string;
+  wrappedPersonaNight: string;
+  wrappedReceiptTitle: string;
+  wrappedReceiptPeak: string;
+  wrappedReceiptTotal: string;
+  wrappedReceiptThanks: string;
+  wrappedNewArtistsShort: string;
+  wrappedStreakKicker: string;
+  wrappedDaysUnit: string;
+  wrappedActiveDays: string;
+  wrappedObsessionKicker: string;
+  wrappedObsessionDesc: string;
+  wrappedQuizKicker: string;
+  wrappedQuizQuestion: string;
+  wrappedQuizCorrect: string;
+  wrappedQuizWrong: string;
+  wrappedQuizClockQuestion: string;
+  wrappedQuizSongQuestion: string;
+  wrappedQuizScore: string;
+  wrappedTimeMorning: string;
+  wrappedTimeDay: string;
+  wrappedTimeEvening: string;
+  wrappedTimeNight: string;
+  wrappedTierBronze: string;
+  wrappedTierSilver: string;
+  wrappedTierGold: string;
+  wrappedTierPlatinum: string;
+  wrappedCardSongs: string;
+  wrappedCardFirstPlayed: string;
+  wrappedCardPeakMonth: string;
+  wrappedCardShare: string;
+  wrappedStatusKicker: string;
+  wrappedStatusLoyal: string;
+  wrappedStatusLoyalDesc: string;
+  wrappedStatusTriangle: string;
+  wrappedStatusTriangleDesc: string;
+  wrappedStatusRepeat: string;
+  wrappedStatusRepeatDesc: string;
+  wrappedStatusExplorer: string;
+  wrappedStatusExplorerDesc: string;
+  wrappedStatusBalanced: string;
+  wrappedStatusBalancedDesc: string;
+  wrappedCompletion: string;
+  wrappedShareSlide: string;
+  wrappedStamp: string;
 
   // Focus Mode / Pomodoro
   focusMode: string;
@@ -704,12 +782,7 @@ type TranslationKeys = {
   podcastSkipBack: string;
   podcastSkipForward: string;
   podcastSpeedLabel: string;
-  translateLyrics: string;
-  translatingLyrics: string;
   resetOffsetTooltip: string;
-  lyricsTranslateLangLabel: string;
-  lyricsTranslateLangDesc: string;
-  lyricsLangAuto: string;
   soundMapPlayTopMix: string;
   soundMapQuickJump: string;
 
@@ -741,6 +814,8 @@ type TranslationKeys = {
 const translations: Record<Language, TranslationKeys> = {
   id: {
     // Login
+    loginHeroTitle1: 'Musik Tanpa Batas.',
+    loginHeroTitle2: 'Kualitas Audio Terbaik.',
     loginHeroSubtitle: 'Rasakan pengalaman mendengarkan musik tanpa batas dengan antarmuka yang elegan, fitur sinkronisasi lirik real-time, dan kualitas audio terbaik.',
     loginWelcome: 'Selamat Datang',
     loginWelcomeDesc: 'Masuk dengan akun Discord Anda untuk mulai membuat playlist dan menyimpan lagu favorit.',
@@ -748,6 +823,9 @@ const translations: Record<Language, TranslationKeys> = {
     loginFeat2: 'Lirik tersinkron real-time',
     loginFeat3: 'Kelola playlist sesuka hati',
     loginBtn: 'Login dengan Discord',
+    loginOr: 'atau',
+    loginGuestBtn: 'Lanjutkan sebagai Tamu (Mode Offline)',
+    loginSecurityNote: 'Autentikasi resmi aman melalui Discord OAuth2',
     loginRequired: 'Silakan login dengan Discord terlebih dahulu.',
     // Nav / Sidebar
     home: 'Beranda',
@@ -1238,6 +1316,7 @@ const translations: Record<Language, TranslationKeys> = {
     vibeIntervalSongs: 'Setiap {0} lagu',
     vibeIntervalManual: 'Manual Saja (Nonaktif)',
     topSongs: 'Lagu Teratas',
+    topArtists: 'Artis Teratas',
     topMood: 'Mood Dominan',
     totalListenTime: 'Total Waktu Mendengarkan',
     storyWelcome: 'Selamat datang di Wrapped kamu',
@@ -1253,6 +1332,78 @@ const translations: Record<Language, TranslationKeys> = {
     storyFinalWrap: 'Kilas Balik Musikmu',
     playYourTopSongs: 'Putar Lagu Teratas',
     viewYourStory: 'Lihat Ceritamu',
+    storyTimeSpent: 'WAKTU DENGAR',
+    storyMinutesUnit: 'MENIT',
+    storyYourVibe: 'Vibe Kamu',
+    storyTopSongIntro: 'Lagu teratasmu tahun ini',
+    storyBy: 'oleh',
+    storyYourTopArtist: 'Artis Teratasmu',
+    storyPlays: '{0} Diputar',
+    storyNoMood: 'Belum ada mood',
+    openWrappedBtn: 'Buka Wrapped',
+    wrappedSaveCard: 'Simpan PNG',
+    wrappedCopyCard: 'Salin Gambar',
+    wrappedSavedToast: 'Kartu Wrapped berhasil disimpan!',
+    wrappedCopiedToast: 'Kartu Wrapped disalin ke clipboard!',
+    wrappedExportFailed: 'Gagal mengekspor kartu Wrapped.',
+    wrappedPlaysWord: 'Diputar',
+    wrappedUniqueSongsShort: 'Lagu Unik',
+    wrappedRecapSub: 'Kilas Balik Musik',
+    wrappedMinutesShort: 'mnt',
+    wrappedHoursShort: 'jam',
+    wrappedTopTrackLabel: 'Lagu teratas',
+    wrappedLocale: 'id-ID',
+    wrappedIntroKicker: 'Lagu pertama yang kamu putar tahun ini',
+    wrappedIntroCaption: 'Diputar pada {0}',
+    wrappedClockKicker: 'Jam favoritmu buat dengar musik',
+    wrappedClockPeak: 'Paling sering jam {0}',
+    wrappedPersonaMorning: 'Anak Pagi',
+    wrappedPersonaDay: 'Teman Siang',
+    wrappedPersonaEvening: 'Pendengar Senja',
+    wrappedPersonaNight: 'Burung Hantu',
+    wrappedReceiptTitle: 'Struk Dengar',
+    wrappedReceiptPeak: 'Bulan tersibuk: {0}',
+    wrappedReceiptTotal: 'Total',
+    wrappedReceiptThanks: 'Terima kasih sudah mendengarkan',
+    wrappedNewArtistsShort: 'artis baru',
+    wrappedStreakKicker: 'Rekor dengar berturut-turut',
+    wrappedDaysUnit: 'hari',
+    wrappedActiveDays: '{0} hari aktif tahun ini',
+    wrappedObsessionKicker: 'Hari paling gagal move on',
+    wrappedObsessionDesc: 'diputar {0}× dalam sehari',
+    wrappedQuizKicker: 'Kuis singkat',
+    wrappedQuizQuestion: 'Siapa artis yang paling sering kamu putar?',
+    wrappedQuizCorrect: 'Tepat! Kamu memang kenal dirimu sendiri.',
+    wrappedQuizWrong: 'Hampir! Jawabannya {0}.',
+    wrappedQuizClockQuestion: 'Kapan waktu favoritmu buat dengar musik?',
+    wrappedQuizSongQuestion: 'Lagu mana yang paling sering kamu ulang?',
+    wrappedQuizScore: 'Skor kuis {0}/{1}',
+    wrappedTimeMorning: 'Pagi · 05–11',
+    wrappedTimeDay: 'Siang · 11–17',
+    wrappedTimeEvening: 'Senja · 17–22',
+    wrappedTimeNight: 'Malam · 22–05',
+    wrappedTierBronze: 'Perunggu',
+    wrappedTierSilver: 'Perak',
+    wrappedTierGold: 'Emas',
+    wrappedTierPlatinum: 'Platinum',
+    wrappedCardSongs: 'Lagu berbeda',
+    wrappedCardFirstPlayed: 'Pertama diputar',
+    wrappedCardPeakMonth: 'Bulan puncak',
+    wrappedCardShare: 'Porsi putaran',
+    wrappedStatusKicker: 'Status hubunganmu dengan musik',
+    wrappedStatusLoyal: 'Bucin',
+    wrappedStatusLoyalDesc: '{0} menguasai {1}% putaranmu. Setia banget.',
+    wrappedStatusTriangle: 'Cinta Segitiga',
+    wrappedStatusTriangleDesc: 'Hatimu terbagi antara {0} dan {1}.',
+    wrappedStatusRepeat: 'Gagal Move On',
+    wrappedStatusRepeatDesc: 'Lagu yang sama terus kamu ulang. "{0}" saksinya.',
+    wrappedStatusExplorer: 'Jomblo Petualang',
+    wrappedStatusExplorerDesc: '{0} artis berbeda. Kamu nggak mau terikat.',
+    wrappedStatusBalanced: 'Hubungan Rumit',
+    wrappedStatusBalancedDesc: 'Sedikit setia, sedikit petualang. Seimbang.',
+    wrappedCompletion: 'Rata-rata lagu kamu dengar sampai {0}%',
+    wrappedShareSlide: 'Simpan slide ini',
+    wrappedStamp: 'Pendengar Tersertifikasi',
 
     // Focus Mode / Pomodoro
     focusMode: 'Mode Fokus',
@@ -1441,12 +1592,7 @@ const translations: Record<Language, TranslationKeys> = {
     podcastSkipBack: 'Mundur 15 detik',
     podcastSkipForward: 'Maju 30 detik',
     podcastSpeedLabel: 'Kecepatan Putar Podcast',
-    translateLyrics: 'Terjemahkan',
-    translatingLyrics: 'Menerjemahkan...',
     resetOffsetTooltip: 'Klik untuk reset offset',
-    lyricsTranslateLangLabel: 'Bahasa Terjemahan Lirik',
-    lyricsTranslateLangDesc: 'Bahasa tujuan saat fitur terjemahan lirik diaktifkan (klik kanan tombol terjemahan untuk ubah cepat)',
-    lyricsLangAuto: 'Otomatis (Ikuti Bahasa Aplikasi)',
     soundMapPlayTopMix: 'Putar Top Mix',
     soundMapQuickJump: 'Cari cepat negara...',
 
@@ -1477,6 +1623,8 @@ const translations: Record<Language, TranslationKeys> = {
 
   en: {
     // Login
+    loginHeroTitle1: 'Music Without Limits.',
+    loginHeroTitle2: 'Best Audio Quality.',
     loginHeroSubtitle: 'Experience unlimited music streaming with an elegant interface, real-time synchronized lyrics, and the best audio quality.',
     loginWelcome: 'Welcome',
     loginWelcomeDesc: 'Login with your Discord account to start creating playlists and saving your favorite songs.',
@@ -1484,6 +1632,9 @@ const translations: Record<Language, TranslationKeys> = {
     loginFeat2: 'Real-time synchronized lyrics',
     loginFeat3: 'Manage your playlists freely',
     loginBtn: 'Login with Discord',
+    loginOr: 'or',
+    loginGuestBtn: 'Continue as Guest (Offline Mode)',
+    loginSecurityNote: 'Secure official authentication via Discord OAuth2',
     loginRequired: 'Please log in with Discord first.',
     // Nav / Sidebar
     home: 'Home',
@@ -1974,6 +2125,7 @@ const translations: Record<Language, TranslationKeys> = {
     vibeIntervalSongs: 'Every {0} songs',
     vibeIntervalManual: 'Manual Only (Off)',
     topSongs: 'Top Songs',
+    topArtists: 'Top Artists',
     topMood: 'Top Mood',
     totalListenTime: 'Total Listening Time',
     storyWelcome: 'Welcome to your Wrapped',
@@ -1989,6 +2141,78 @@ const translations: Record<Language, TranslationKeys> = {
     storyFinalWrap: 'Your Final Wrapped',
     playYourTopSongs: 'Play Top Songs',
     viewYourStory: 'Your Story',
+    storyTimeSpent: 'TIME SPENT',
+    storyMinutesUnit: 'MINUTES',
+    storyYourVibe: 'Your Vibe',
+    storyTopSongIntro: 'Your top song of the year',
+    storyBy: 'by',
+    storyYourTopArtist: 'Your Top Artist',
+    storyPlays: '{0} Plays',
+    storyNoMood: 'No mood logged',
+    openWrappedBtn: 'Open Wrapped',
+    wrappedSaveCard: 'Save PNG',
+    wrappedCopyCard: 'Copy Image',
+    wrappedSavedToast: 'Wrapped card saved!',
+    wrappedCopiedToast: 'Wrapped card copied to clipboard!',
+    wrappedExportFailed: 'Failed to export Wrapped card.',
+    wrappedPlaysWord: 'Plays',
+    wrappedUniqueSongsShort: 'Unique Tracks',
+    wrappedRecapSub: 'Music Recap',
+    wrappedMinutesShort: 'min',
+    wrappedHoursShort: 'hrs',
+    wrappedTopTrackLabel: 'Top track',
+    wrappedLocale: 'en-US',
+    wrappedIntroKicker: 'The first song you played this year',
+    wrappedIntroCaption: 'Played on {0}',
+    wrappedClockKicker: 'Your listening clock',
+    wrappedClockPeak: 'Peak hour: {0}',
+    wrappedPersonaMorning: 'Morning Person',
+    wrappedPersonaDay: 'Daytime Drifter',
+    wrappedPersonaEvening: 'Sunset Listener',
+    wrappedPersonaNight: 'Night Owl',
+    wrappedReceiptTitle: 'Listening Receipt',
+    wrappedReceiptPeak: 'Busiest month: {0}',
+    wrappedReceiptTotal: 'Total',
+    wrappedReceiptThanks: 'Thank you for listening',
+    wrappedNewArtistsShort: 'new artists',
+    wrappedStreakKicker: 'Longest listening streak',
+    wrappedDaysUnit: 'days',
+    wrappedActiveDays: '{0} active days this year',
+    wrappedObsessionKicker: 'Your obsession day',
+    wrappedObsessionDesc: 'played {0}× in a single day',
+    wrappedQuizKicker: 'Quick quiz',
+    wrappedQuizQuestion: 'Who was your most-played artist?',
+    wrappedQuizCorrect: 'Spot on! You know yourself well.',
+    wrappedQuizWrong: 'Close! It was {0}.',
+    wrappedQuizClockQuestion: 'When do you listen to music the most?',
+    wrappedQuizSongQuestion: 'Which song did you replay the most?',
+    wrappedQuizScore: 'Quiz score {0}/{1}',
+    wrappedTimeMorning: 'Morning · 05–11',
+    wrappedTimeDay: 'Afternoon · 11–17',
+    wrappedTimeEvening: 'Evening · 17–22',
+    wrappedTimeNight: 'Late Night · 22–05',
+    wrappedTierBronze: 'Bronze',
+    wrappedTierSilver: 'Silver',
+    wrappedTierGold: 'Gold',
+    wrappedTierPlatinum: 'Platinum',
+    wrappedCardSongs: 'Different songs',
+    wrappedCardFirstPlayed: 'First played',
+    wrappedCardPeakMonth: 'Peak month',
+    wrappedCardShare: 'Share of plays',
+    wrappedStatusKicker: 'Your sound status',
+    wrappedStatusLoyal: 'Devoted',
+    wrappedStatusLoyalDesc: '{0} took {1}% of your plays. Truly devoted.',
+    wrappedStatusTriangle: 'Love Triangle',
+    wrappedStatusTriangleDesc: 'Your heart was split between {0} and {1}.',
+    wrappedStatusRepeat: 'Can\'t Move On',
+    wrappedStatusRepeatDesc: 'You kept looping the same songs. "{0}" can confirm.',
+    wrappedStatusExplorer: 'Single & Exploring',
+    wrappedStatusExplorerDesc: '{0} different artists. You refuse to settle down.',
+    wrappedStatusBalanced: 'It\'s Complicated',
+    wrappedStatusBalancedDesc: 'A little loyal, a little curious. Perfectly balanced.',
+    wrappedCompletion: 'On average you listened {0}% of each song',
+    wrappedShareSlide: 'Save this slide',
+    wrappedStamp: 'Certified Listener',
 
     // Focus Mode / Pomodoro
     focusMode: 'Focus Mode',
@@ -2177,12 +2401,7 @@ const translations: Record<Language, TranslationKeys> = {
     podcastSkipBack: 'Skip -15s',
     podcastSkipForward: 'Skip +30s',
     podcastSpeedLabel: 'Podcast Playback Speed',
-    translateLyrics: 'Translate',
-    translatingLyrics: 'Translating...',
     resetOffsetTooltip: 'Click to reset offset',
-    lyricsTranslateLangLabel: 'Lyrics Translation Language',
-    lyricsTranslateLangDesc: 'Target language when lyrics translation is enabled (right-click the translate button to switch quickly)',
-    lyricsLangAuto: 'Auto (Follow App Language)',
     soundMapPlayTopMix: 'Play Top Mix',
     soundMapQuickJump: 'Quick jump country...',
 
@@ -2213,6 +2432,8 @@ const translations: Record<Language, TranslationKeys> = {
 
   ja: {
     // Login
+    loginHeroTitle1: '音楽を、どこまでも。',
+    loginHeroTitle2: '最高のオーディオ品質。',
     loginHeroSubtitle: 'エレガントなインターフェース、リアルタイムの同期歌詞、最高のオーディオ品質で、無制限の音楽ストリーミングを体験してください。',
     loginWelcome: 'ようこそ',
     loginWelcomeDesc: 'Discordアカウントでログインして、プレイリストを作成し、お気に入りの曲を保存しましょう。',
@@ -2220,6 +2441,9 @@ const translations: Record<Language, TranslationKeys> = {
     loginFeat2: 'リアルタイム同期歌詞',
     loginFeat3: 'プレイリストを自由に管理',
     loginBtn: 'Discordでログイン',
+    loginOr: 'または',
+    loginGuestBtn: 'ゲストとして続ける（オフラインモード）',
+    loginSecurityNote: 'Discord OAuth2による安全な公式認証',
     loginRequired: '先にDiscordでログインしてください。',
     // Nav / Sidebar
     home: 'ホーム',
@@ -2710,6 +2934,7 @@ const translations: Record<Language, TranslationKeys> = {
     vibeIntervalSongs: '{0}曲ごと',
     vibeIntervalManual: '手動のみ（オフ）',
     topSongs: 'トップソング',
+    topArtists: 'トップアーティスト',
     topMood: '主な気分',
     totalListenTime: '合計再生時間',
     storyWelcome: 'Wrappedへようこそ',
@@ -2725,6 +2950,78 @@ const translations: Record<Language, TranslationKeys> = {
     storyFinalWrap: '最終まとめ',
     playYourTopSongs: 'トップソングを再生',
     viewYourStory: 'あなたのストーリー',
+    storyTimeSpent: '再生時間',
+    storyMinutesUnit: '分',
+    storyYourVibe: 'あなたの気分',
+    storyTopSongIntro: '今年のトップソング',
+    storyBy: 'アーティスト',
+    storyYourTopArtist: 'トップアーティスト',
+    storyPlays: '{0} 回再生',
+    storyNoMood: '気分データなし',
+    openWrappedBtn: 'Wrappedを開く',
+    wrappedSaveCard: 'PNGで保存',
+    wrappedCopyCard: '画像をコピー',
+    wrappedSavedToast: 'Wrappedカードを保存しました！',
+    wrappedCopiedToast: 'クリップボードにコピーしました！',
+    wrappedExportFailed: 'カードのエクスポートに失敗しました。',
+    wrappedPlaysWord: '回再生',
+    wrappedUniqueSongsShort: 'ユニーク曲数',
+    wrappedRecapSub: 'ミュージックまとめ',
+    wrappedMinutesShort: '分',
+    wrappedHoursShort: '時間',
+    wrappedTopTrackLabel: 'トップトラック',
+    wrappedLocale: 'ja-JP',
+    wrappedIntroKicker: '今年最初に再生した曲',
+    wrappedIntroCaption: '{0} に再生',
+    wrappedClockKicker: 'あなたのリスニング時計',
+    wrappedClockPeak: 'ピーク時間: {0}',
+    wrappedPersonaMorning: '朝型リスナー',
+    wrappedPersonaDay: '昼のさすらい人',
+    wrappedPersonaEvening: '夕暮れリスナー',
+    wrappedPersonaNight: '夜ふかしフクロウ',
+    wrappedReceiptTitle: 'リスニングレシート',
+    wrappedReceiptPeak: '一番聴いた月: {0}',
+    wrappedReceiptTotal: '合計',
+    wrappedReceiptThanks: 'ご視聴ありがとうございました',
+    wrappedNewArtistsShort: '新しいアーティスト',
+    wrappedStreakKicker: '最長連続リスニング',
+    wrappedDaysUnit: '日',
+    wrappedActiveDays: '今年のアクティブ日数: {0}日',
+    wrappedObsessionKicker: 'いちばんハマった日',
+    wrappedObsessionDesc: '1日で{0}回再生',
+    wrappedQuizKicker: 'クイズ',
+    wrappedQuizQuestion: '一番聴いたアーティストは誰？',
+    wrappedQuizCorrect: '正解！自分のことをよく分かっていますね。',
+    wrappedQuizWrong: '惜しい！正解は {0} でした。',
+    wrappedQuizClockQuestion: '一番よく音楽を聴く時間帯は？',
+    wrappedQuizSongQuestion: '一番リピートした曲はどれ？',
+    wrappedQuizScore: 'クイズ正解 {0}/{1}',
+    wrappedTimeMorning: '朝 · 05–11',
+    wrappedTimeDay: '昼 · 11–17',
+    wrappedTimeEvening: '夕方 · 17–22',
+    wrappedTimeNight: '深夜 · 22–05',
+    wrappedTierBronze: 'ブロンズ',
+    wrappedTierSilver: 'シルバー',
+    wrappedTierGold: 'ゴールド',
+    wrappedTierPlatinum: 'プラチナ',
+    wrappedCardSongs: '異なる曲',
+    wrappedCardFirstPlayed: '初再生',
+    wrappedCardPeakMonth: 'ピーク月',
+    wrappedCardShare: '再生シェア',
+    wrappedStatusKicker: 'あなたのサウンドステータス',
+    wrappedStatusLoyal: '一途',
+    wrappedStatusLoyalDesc: '{0} が再生の {1}% を占めました。一途ですね。',
+    wrappedStatusTriangle: '三角関係',
+    wrappedStatusTriangleDesc: '{0} と {1} の間で心が揺れました。',
+    wrappedStatusRepeat: '忘れられない',
+    wrappedStatusRepeatDesc: '同じ曲をずっとリピート。「{0}」が証人です。',
+    wrappedStatusExplorer: '自由な探検家',
+    wrappedStatusExplorerDesc: '{0} 組のアーティスト。ひとつに縛られません。',
+    wrappedStatusBalanced: '複雑な関係',
+    wrappedStatusBalancedDesc: '少し一途で、少し好奇心旺盛。絶妙なバランス。',
+    wrappedCompletion: '平均で各曲の {0}% を再生',
+    wrappedShareSlide: 'このスライドを保存',
+    wrappedStamp: '認定リスナー',
 
     // Focus Mode / Pomodoro
     focusMode: 'フォーカスモード',
@@ -2913,12 +3210,7 @@ const translations: Record<Language, TranslationKeys> = {
     podcastSkipBack: '15秒戻る',
     podcastSkipForward: '30秒進む',
     podcastSpeedLabel: 'ポッドキャスト再生速度',
-    translateLyrics: '翻訳',
-    translatingLyrics: '翻訳中...',
     resetOffsetTooltip: 'クリックしてオフセットをリセット',
-    lyricsTranslateLangLabel: '歌詞の翻訳言語',
-    lyricsTranslateLangDesc: '歌詞翻訳を有効にした際のターゲット言語（翻訳ボタンを右クリックで素早く変更可能）',
-    lyricsLangAuto: '自動（アプリの言語に合わせる）',
     soundMapPlayTopMix: 'トップミックスを再生',
     soundMapQuickJump: '国名でクイック検索...',
 
@@ -2949,6 +3241,8 @@ const translations: Record<Language, TranslationKeys> = {
 
   ko: {
     // Login
+    loginHeroTitle1: '끝없는 음악.',
+    loginHeroTitle2: '최고의 오디오 음질.',
     loginHeroSubtitle: '우아한 인터페이스, 실시간 가사 동기화, 최고의 음질로 무제한 음악 스트리밍을 경험하세요.',
     loginWelcome: '환영합니다',
     loginWelcomeDesc: 'Discord 계정으로 로그인하여 플레이리스트를 만들고 좋아하는 곡을 저장하세요.',
@@ -2956,6 +3250,9 @@ const translations: Record<Language, TranslationKeys> = {
     loginFeat2: '실시간 가사 동기화',
     loginFeat3: '자유롭게 플레이리스트 관리',
     loginBtn: 'Discord로 로그인',
+    loginOr: '또는',
+    loginGuestBtn: '게스트로 계속하기 (오프라인 모드)',
+    loginSecurityNote: 'Discord OAuth2를 통한 안전한 공식 인증',
     loginRequired: '먼저 Discord로 로그인해 주세요.',
 
     // Nav / Sidebar
@@ -3447,6 +3744,7 @@ const translations: Record<Language, TranslationKeys> = {
     vibeIntervalSongs: '{0}곡마다',
     vibeIntervalManual: '수동 전용 (끄기)',
     topSongs: '인기 곡',
+    topArtists: '인기 아티스트',
     topMood: '주요 기분',
     totalListenTime: '총 재생 시간',
     storyWelcome: 'Wrapped에 오신 것을 환영합니다',
@@ -3462,6 +3760,78 @@ const translations: Record<Language, TranslationKeys> = {
     storyFinalWrap: '나의 요약',
     playYourTopSongs: '인기 곡 재생',
     viewYourStory: '당신의 이야기',
+    storyTimeSpent: '감상 시간',
+    storyMinutesUnit: '분',
+    storyYourVibe: '나의 바이브',
+    storyTopSongIntro: '올해의 최고 곡',
+    storyBy: '아티스트',
+    storyYourTopArtist: '최고의 아티스트',
+    storyPlays: '{0}회 재생',
+    storyNoMood: '기록된 기분 없음',
+    openWrappedBtn: 'Wrapped 열기',
+    wrappedSaveCard: 'PNG 저장',
+    wrappedCopyCard: '이미지 복사',
+    wrappedSavedToast: 'Wrapped 카드가 저장되었습니다!',
+    wrappedCopiedToast: '클립보드에 복사되었습니다!',
+    wrappedExportFailed: '카드 내보내기에 실패했습니다.',
+    wrappedPlaysWord: '회 재생',
+    wrappedUniqueSongsShort: '고유 곡 수',
+    wrappedRecapSub: '음악 요약',
+    wrappedMinutesShort: '분',
+    wrappedHoursShort: '시간',
+    wrappedTopTrackLabel: '최고의 트랙',
+    wrappedLocale: 'ko-KR',
+    wrappedIntroKicker: '올해 처음 들은 노래',
+    wrappedIntroCaption: '{0}에 재생',
+    wrappedClockKicker: '나의 리스닝 시계',
+    wrappedClockPeak: '피크 시간: {0}',
+    wrappedPersonaMorning: '아침형 리스너',
+    wrappedPersonaDay: '한낮의 리스너',
+    wrappedPersonaEvening: '노을 리스너',
+    wrappedPersonaNight: '올빼미족',
+    wrappedReceiptTitle: '리스닝 영수증',
+    wrappedReceiptPeak: '가장 많이 들은 달: {0}',
+    wrappedReceiptTotal: '합계',
+    wrappedReceiptThanks: '들어주셔서 감사합니다',
+    wrappedNewArtistsShort: '새 아티스트',
+    wrappedStreakKicker: '최장 연속 감상',
+    wrappedDaysUnit: '일',
+    wrappedActiveDays: '올해 활동한 날: {0}일',
+    wrappedObsessionKicker: '가장 빠져 있던 날',
+    wrappedObsessionDesc: '하루에 {0}번 재생',
+    wrappedQuizKicker: '깜짝 퀴즈',
+    wrappedQuizQuestion: '가장 많이 들은 아티스트는?',
+    wrappedQuizCorrect: '정답! 자신을 잘 알고 있네요.',
+    wrappedQuizWrong: '아쉬워요! 정답은 {0}입니다.',
+    wrappedQuizClockQuestion: '언제 음악을 가장 많이 듣나요?',
+    wrappedQuizSongQuestion: '가장 많이 반복 재생한 노래는?',
+    wrappedQuizScore: '퀴즈 점수 {0}/{1}',
+    wrappedTimeMorning: '아침 · 05–11',
+    wrappedTimeDay: '낮 · 11–17',
+    wrappedTimeEvening: '저녁 · 17–22',
+    wrappedTimeNight: '심야 · 22–05',
+    wrappedTierBronze: '브론즈',
+    wrappedTierSilver: '실버',
+    wrappedTierGold: '골드',
+    wrappedTierPlatinum: '플래티넘',
+    wrappedCardSongs: '다른 곡',
+    wrappedCardFirstPlayed: '첫 재생',
+    wrappedCardPeakMonth: '최고의 달',
+    wrappedCardShare: '재생 비중',
+    wrappedStatusKicker: '나의 사운드 상태',
+    wrappedStatusLoyal: '일편단심',
+    wrappedStatusLoyalDesc: '{0}이(가) 재생의 {1}%를 차지했어요. 진정한 일편단심.',
+    wrappedStatusTriangle: '삼각관계',
+    wrappedStatusTriangleDesc: '{0}와(과) {1} 사이에서 마음이 흔들렸어요.',
+    wrappedStatusRepeat: '못 잊는 중',
+    wrappedStatusRepeatDesc: '같은 노래를 계속 반복했어요. "{0}"이(가) 증인이에요.',
+    wrappedStatusExplorer: '자유로운 탐험가',
+    wrappedStatusExplorerDesc: '{0}명의 아티스트. 한 곳에 머물지 않아요.',
+    wrappedStatusBalanced: '복잡한 관계',
+    wrappedStatusBalancedDesc: '조금은 한결같고, 조금은 호기심 많은. 완벽한 균형.',
+    wrappedCompletion: '평균적으로 곡의 {0}%까지 들었어요',
+    wrappedShareSlide: '이 슬라이드 저장',
+    wrappedStamp: '공인 리스너',
 
     // Focus Mode / Pomodoro
     focusMode: '집중 모드',
@@ -3650,12 +4020,7 @@ const translations: Record<Language, TranslationKeys> = {
     podcastSkipBack: '15초 뒤로',
     podcastSkipForward: '30초 앞으로',
     podcastSpeedLabel: '팟캐스트 재생 속도',
-    translateLyrics: '번역',
-    translatingLyrics: '번역 중...',
     resetOffsetTooltip: '클릭하여 오프셋 초기화',
-    lyricsTranslateLangLabel: '가사 번역 언어',
-    lyricsTranslateLangDesc: '가사 번역 활성화 시 대상 언어 (번역 버튼 우클릭으로 빠르게 변경)',
-    lyricsLangAuto: '자동 (앱 언어 따르기)',
     soundMapPlayTopMix: '인기 믹스 재생',
     soundMapQuickJump: '국가 빠른 검색...',
 

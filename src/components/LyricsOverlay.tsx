@@ -2,11 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Lock, Unlock, X, Minus, Plus } from 'lucide-react';
 import { KaraokeLine } from './KaraokeLine';
 import type { LyricWord } from '../utils/karaokeLyrics';
+import { readSavedFontKey, resolveAppFontFamily } from '../utils/fontConfig';
 
 export interface LyricsOverlayPayload {
   activeText: string;
   nextText?: string;
-  translatedText?: string;
   songTitle?: string;
   artist?: string;
   isPlaying?: boolean;
@@ -15,13 +15,13 @@ export interface LyricsOverlayPayload {
   lineEndTime?: number;
   currentTime?: number;
   enhancedWords?: LyricWord[];
+  fontFamily?: string;
 }
 
 export const LyricsOverlay: React.FC = () => {
   const [payload, setPayload] = useState<LyricsOverlayPayload>({
     activeText: '♪ Waiting for lyrics... ♪',
     nextText: '',
-    translatedText: '',
     isPlaying: false,
   });
   const [locked, setLocked] = useState(true);
@@ -36,13 +36,6 @@ export const LyricsOverlay: React.FC = () => {
   const [showNext, setShowNext] = useState<boolean>(() => {
     try {
       return localStorage.getItem('donpollo_overlay_show_next') !== 'false';
-    } catch {
-      return true;
-    }
-  });
-  const [showTranslated, setShowTranslated] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('donpollo_overlay_show_trans') !== 'false';
     } catch {
       return true;
     }
@@ -62,6 +55,8 @@ export const LyricsOverlay: React.FC = () => {
       return '#FFFFFF';
     }
   });
+  const [fontKey, setFontKey] = useState<string>(() => readSavedFontKey());
+  const resolvedFontFamily = resolveAppFontFamily(payload.fontFamily || fontKey);
 
   useEffect(() => {
     // Ensure completely transparent page canvas
@@ -70,21 +65,41 @@ export const LyricsOverlay: React.FC = () => {
     document.body.style.margin = '0';
     document.body.style.overflow = 'hidden';
 
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'donpollo_settings') {
+        setFontKey(readSavedFontKey());
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
     const api = (window as any).electronAPI;
-    if (!api) return;
+    if (!api) {
+      return () => {
+        window.removeEventListener('storage', handleStorage);
+      };
+    }
 
     const unsubUpdate = api.onLyricsOverlayUpdate?.((data: LyricsOverlayPayload) => {
-      if (data) setPayload(data);
+      if (data) {
+        setPayload(data);
+        if (data.fontFamily) setFontKey(data.fontFamily);
+      }
     });
     const unsubLock = api.onLyricsOverlayLockState?.((isLocked: boolean) => {
       setLocked(isLocked);
     });
 
     return () => {
+      window.removeEventListener('storage', handleStorage);
       unsubUpdate?.();
       unsubLock?.();
     };
   }, []);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--global-font', resolvedFontFamily);
+    document.body.style.fontFamily = resolvedFontFamily;
+  }, [resolvedFontFamily]);
 
   const changeFontSize = (delta: number) => {
     setFontSize((prev) => {
@@ -100,14 +115,6 @@ export const LyricsOverlay: React.FC = () => {
     setShowNext((prev) => {
       const next = !prev;
       try { localStorage.setItem('donpollo_overlay_show_next', String(next)); } catch { }
-      return next;
-    });
-  };
-
-  const toggleShowTranslated = () => {
-    setShowTranslated((prev) => {
-      const next = !prev;
-      try { localStorage.setItem('donpollo_overlay_show_trans', String(next)); } catch { }
       return next;
     });
   };
@@ -143,6 +150,7 @@ export const LyricsOverlay: React.FC = () => {
         justifyContent: 'center',
         padding: '8px 18px',
         boxSizing: 'border-box',
+        fontFamily: resolvedFontFamily,
         background: locked ? (bgOpacity > 0 ? `rgba(12, 14, 20, ${bgOpacity})` : 'transparent') : 'rgba(15, 16, 22, 0.42)',
         borderRadius: locked ? (bgOpacity > 0 ? '14px' : 0) : '14px',
         border: locked ? 'none' : '1px dashed rgba(255,255,255,0.28)',
@@ -227,24 +235,6 @@ export const LyricsOverlay: React.FC = () => {
             }}
           >
             Next
-          </button>
-          <button
-            onClick={toggleShowTranslated}
-            title="Toggle Terjemahan"
-            style={{
-              // @ts-ignore
-              WebkitAppRegion: 'no-drag',
-              background: showTranslated ? 'rgba(88, 101, 242, 0.35)' : 'rgba(255,255,255,0.08)',
-              border: 'none',
-              color: '#fff',
-              borderRadius: '6px',
-              padding: '3px 7px',
-              fontSize: '10px',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            Trans
           </button>
           <button
             onClick={cycleBgOpacity}
@@ -342,6 +332,12 @@ export const LyricsOverlay: React.FC = () => {
 
       {/* Floating Lyrics Text */}
       <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap');
+        * {
+          font-family: inherit;
+        }
         @keyframes overlayLyricEnter {
           0% {
             opacity: 0.55;
@@ -396,21 +392,6 @@ export const LyricsOverlay: React.FC = () => {
             payload.activeText || '♪ ♪ ♪'
           )}
         </div>
-
-        {showTranslated && !!payload.translatedText && (
-          <div
-            style={{
-              fontSize: `${Math.max(13, Math.round(fontSize * 0.62))}px`,
-              fontWeight: 600,
-              color: '#A5B4FC',
-              marginTop: '4px',
-              lineHeight: 1.25,
-              ...textOutlineStyle,
-            }}
-          >
-            {payload.translatedText}
-          </div>
-        )}
 
         {showNext && !!payload.nextText && (
           <div

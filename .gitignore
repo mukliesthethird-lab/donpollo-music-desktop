@@ -40,3 +40,6 @@ api.py
 
 # Local feature docs
 FEATURES.md
+
+# Local agent rules/configs
+.agents/

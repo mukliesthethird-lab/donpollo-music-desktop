@@ -5,12 +5,10 @@ import {
   ChevronDown,
   ChevronUp,
   X,
-  Languages,
   Subtitles,
   PenLine,
   Lock,
   Unlock,
-  Check,
   Upload,
   Loader2,
   Music,
@@ -48,12 +46,6 @@ interface RightSidebarProps {
   lyricsContributor: string | null;
   showRomanized: boolean;
   setShowRomanized: (val: boolean) => void;
-  showLyricTranslation: boolean;
-  setShowLyricTranslation: React.Dispatch<React.SetStateAction<boolean>>;
-  translatedLyrics: string[] | null;
-  showSidebarLyricsLangMenu: boolean;
-  setShowSidebarLyricsLangMenu: React.Dispatch<React.SetStateAction<boolean>>;
-  handleChangeLyricsTargetLang: (code: string) => void;
   isLyricsOverlayOpen: boolean;
   isLyricsOverlayLocked: boolean;
   setShowWordLyricsEditor: (val: boolean) => void;
@@ -116,12 +108,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
   lyricsContributor,
   showRomanized,
   setShowRomanized,
-  showLyricTranslation,
-  setShowLyricTranslation,
-  translatedLyrics,
-  showSidebarLyricsLangMenu,
-  setShowSidebarLyricsLangMenu,
-  handleChangeLyricsTargetLang,
   isLyricsOverlayOpen,
   isLyricsOverlayLocked,
   setShowWordLyricsEditor,
@@ -165,7 +151,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
             {currentSong && <div className="xbox-widget-subtitle">{currentSong.title}</div>}
           </div>
           <div className="xbox-widget-actions">
-            <button style={{ background: 'none', border: 'none', color: rightSidebarMode === 'queue' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer', marginRight: '8px' }} onClick={(e) => { e.stopPropagation(); setRightSidebarMode('queue'); }} title="Queue">
+            <button data-motion-target="queue-tab" style={{ background: 'none', border: 'none', color: rightSidebarMode === 'queue' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer', marginRight: '8px' }} onClick={(e) => { e.stopPropagation(); setRightSidebarMode('queue'); }} title="Queue">
               <ListMusic size={16} />
             </button>
             <button style={{ background: 'none', border: 'none', color: rightSidebarMode === 'lyrics' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer', marginRight: '8px' }} onClick={(e) => { e.stopPropagation(); setRightSidebarMode('lyrics'); }} title="Lyrics">
@@ -200,7 +186,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
             </div>
           </div>
           <div className="sidebar-actions">
-            <button style={{ background: 'none', border: 'none', color: rightSidebarMode === 'queue' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer' }} onClick={() => setRightSidebarMode('queue')} title="Queue">
+            <button data-motion-target="queue-tab" style={{ background: 'none', border: 'none', color: rightSidebarMode === 'queue' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer' }} onClick={() => setRightSidebarMode('queue')} title="Queue">
               <ListMusic size={18} />
             </button>
             <button style={{ background: 'none', border: 'none', color: rightSidebarMode === 'lyrics' ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer' }} onClick={() => setRightSidebarMode('lyrics')} title="Lyrics">
@@ -230,122 +216,50 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               >
                 A/文
               </button>
-              <div style={{ position: 'relative' }}>
+              <button
+                onClick={() => (window as any).electronAPI?.toggleLyricsOverlay?.()}
+                style={{
+                  background: isLyricsOverlayOpen ? 'var(--accent-primary)' : 'transparent',
+                  border: '1px solid var(--accent-primary)',
+                  color: isLyricsOverlayOpen ? (settings.theme === 'minimalist' ? 'black' : 'white') : 'var(--accent-primary)',
+                  fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
+                  display: 'inline-flex', alignItems: 'center', gap: '3px'
+                }}
+                title="Floating Lyrics Overlay (Ctrl+Shift+L)"
+              >
+                <Subtitles size={11} />
+              </button>
+              {currentSong && !currentSong.isPodcast && (
                 <button
-                  onClick={() => setShowLyricTranslation(prev => !prev)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setShowSidebarLyricsLangMenu(prev => !prev);
-                  }}
+                  onClick={() => setShowWordLyricsEditor(true)}
                   style={{
-                    background: showLyricTranslation ? 'var(--accent-primary)' : 'transparent',
-                    border: '1px solid var(--accent-primary)',
-                    color: showLyricTranslation ? (settings.theme === 'minimalist' ? 'black' : 'white') : 'var(--accent-primary)',
+                    position: 'relative',
+                    background: 'transparent',
+                    border: '1px solid var(--border-color)',
+                    color: 'var(--text-secondary)',
                     fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
                     display: 'inline-flex', alignItems: 'center', gap: '3px'
                   }}
-                  title={`${t('translateLyrics')} (Klik kanan: pilih bahasa)`}
+                  title="Contribute Word-Synced Lyrics"
                 >
-                  <Languages size={11} />
+                  <PenLine size={11} />
                 </button>
+              )}
+              {isLyricsOverlayOpen && (
                 <button
-                  onClick={() => (window as any).electronAPI?.toggleLyricsOverlay?.()}
+                  onClick={() => (window as any).electronAPI?.setLyricsOverlayLock?.(!isLyricsOverlayLocked)}
                   style={{
-                    background: isLyricsOverlayOpen ? 'var(--accent-primary)' : 'transparent',
-                    border: '1px solid var(--accent-primary)',
-                    color: isLyricsOverlayOpen ? (settings.theme === 'minimalist' ? 'black' : 'white') : 'var(--accent-primary)',
+                    background: !isLyricsOverlayLocked ? '#F59E0B' : 'transparent',
+                    border: `1px solid ${!isLyricsOverlayLocked ? '#F59E0B' : 'var(--border-color)'}`,
+                    color: !isLyricsOverlayLocked ? '#111' : 'var(--text-secondary)',
                     fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
                     display: 'inline-flex', alignItems: 'center', gap: '3px'
                   }}
-                  title="Floating Lyrics Overlay (Ctrl+Shift+L)"
+                  title={isLyricsOverlayLocked ? 'Unlock Overlay to Move/Resize (Ctrl+Shift+K)' : 'Lock Overlay Click-Through (Ctrl+Shift+K)'}
                 >
-                  <Subtitles size={11} />
+                  {isLyricsOverlayLocked ? <Lock size={11} /> : <Unlock size={11} />}
                 </button>
-                {currentSong && !currentSong.isPodcast && (
-                  <button
-                    onClick={() => setShowWordLyricsEditor(true)}
-                    style={{
-                      position: 'relative',
-                      background: 'transparent',
-                      border: '1px solid var(--border-color)',
-                      color: 'var(--text-secondary)',
-                      fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
-                      display: 'inline-flex', alignItems: 'center', gap: '3px'
-                    }}
-                    title="Contribute Word-Synced Lyrics"
-                  >
-                    <PenLine size={11} />
-                  </button>
-                )}
-                {isLyricsOverlayOpen && (
-                  <button
-                    onClick={() => (window as any).electronAPI?.setLyricsOverlayLock?.(!isLyricsOverlayLocked)}
-                    style={{
-                      background: !isLyricsOverlayLocked ? '#F59E0B' : 'transparent',
-                      border: `1px solid ${!isLyricsOverlayLocked ? '#F59E0B' : 'var(--border-color)'}`,
-                      color: !isLyricsOverlayLocked ? '#111' : 'var(--text-secondary)',
-                      fontSize: '10px', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
-                      display: 'inline-flex', alignItems: 'center', gap: '3px'
-                    }}
-                    title={isLyricsOverlayLocked ? 'Unlock Overlay to Move/Resize (Ctrl+Shift+K)' : 'Lock Overlay Click-Through (Ctrl+Shift+K)'}
-                  >
-                    {isLyricsOverlayLocked ? <Lock size={11} /> : <Unlock size={11} />}
-                  </button>
-                )}
-                {showSidebarLyricsLangMenu && (
-                  <div
-                    onMouseLeave={() => setShowSidebarLyricsLangMenu(false)}
-                    style={{
-                      position: 'absolute',
-                      top: 'calc(100% + 6px)',
-                      left: 0,
-                      minWidth: '145px',
-                      background: 'var(--bg-secondary)',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: '10px',
-                      padding: '4px',
-                      boxShadow: '0 10px 28px rgba(0,0,0,0.45)',
-                      zIndex: 50,
-                    }}
-                  >
-                    {[
-                      { code: 'auto', label: t('lyricsLangAuto') || 'Auto' },
-                      { code: 'id', label: 'Indonesia' },
-                      { code: 'en', label: 'English' },
-                      { code: 'ja', label: '日本語' },
-                      { code: 'ko', label: '한국어' },
-                      { code: 'es', label: 'Español' },
-                      { code: 'fr', label: 'Français' },
-                    ].map(opt => {
-                      const active = (settings.lyricsTargetLang || 'auto') === opt.code;
-                      return (
-                        <div
-                          key={opt.code}
-                          onClick={() => {
-                            handleChangeLyricsTargetLang(opt.code);
-                            setShowSidebarLyricsLangMenu(false);
-                          }}
-                          style={{
-                            padding: '6px 10px',
-                            borderRadius: '6px',
-                            fontSize: '11.5px',
-                            color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
-                            fontWeight: active ? 700 : 500,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            background: active ? 'rgba(255,255,255,0.06)' : 'transparent',
-                          }}
-                        >
-                          <span>{opt.label}</span>
-                          {active && <Check size={12} />}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              )}
             </div>
             <div style={{ display: 'flex', gap: '4px', backgroundColor: 'var(--bg-card)', padding: '4px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
               <button onClick={() => updateAndSaveLyricsOffset(-0.5)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '11px', padding: '4px 8px', borderRadius: '8px', cursor: 'pointer' }}>-0.5s</button>
@@ -375,7 +289,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                     </div>
                   );
                 }
-                const transLine = showLyricTranslation && translatedLyrics?.[i];
                 const isRomanizedActive = Boolean(showRomanized && line.romanizedText);
                 const displayLineText = isRomanizedActive ? line.romanizedText : line.text;
                 const activeWords = isRomanizedActive ? line.romanizedWords : line.words;
@@ -391,16 +304,13 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                           currentTime={effectiveProgress}
                           isPlaying={isPlaying}
                           enhancedWords={activeWords}
-                          activeColor={settings.theme === 'minimalist' ? '#111111' : '#FFFFFF'}
-                          inactiveColor={settings.theme === 'minimalist' ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.36)'}
+                          activeColor="#FFFFFF"
+                          inactiveColor="rgba(255,255,255,0.36)"
                         />
                       ) : (
                         displayLineText
                       )}
                     </div>
-                    {transLine && (
-                      <div style={{ fontSize: '0.76em', opacity: 0.72, marginTop: '3px', fontWeight: 400 }}>{transLine}</div>
-                    )}
                   </div>
                 );
               })
@@ -590,11 +500,31 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                       <div style={{ fontSize: '12px', color: 'var(--text-muted)', flexShrink: 0 }}>{formatTime(song.duration)}</div>
                     </div>
 
-                    {song.addedBy && !!(activePartyId || (discordUser && onlineUsers.some(u => u.partyId === discordUser.id))) && (
-                      <div className="queue-added-by" style={{ marginLeft: '4px', flexShrink: 0 }} title={`${t('addedByUser')} ${song.addedBy.name}`}>
-                        <img src={song.addedBy.avatarUrl || getDefaultDiscordAvatar(song.addedBy.id, song.addedBy.name)} alt={song.addedBy.name} style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border-color)' }} onError={(e) => handleAvatarError(e, song.addedBy.id, song.addedBy.name)} />
-                      </div>
-                    )}
+                    {(() => {
+                      const inParty = !!(activePartyId || (discordUser && onlineUsers.some(u => u.partyId === discordUser.id)));
+                      if (!inParty || song.isAutoplay) return null;
+                      const hostId = isGuest ? activePartyId : discordUser?.id;
+                      const hostUser = hostId ? onlineUsers.find(u => u.discordId === hostId) : null;
+                      const rawReqName = song.addedBy?.name || song.addedBy?.username;
+                      const validReqName = rawReqName && rawReqName !== 'undefined' && rawReqName !== 'null' ? rawReqName : '';
+                      const requesterName = validReqName || hostUser?.username || (discordUser && !isGuest ? (discordUser.global_name || discordUser.username) : '') || 'Host';
+                      const requesterId = song.addedBy?.id || hostId || undefined;
+                      const requesterAvatar =
+                        song.addedBy?.avatarUrl ||
+                        song.addedBy?.avatar ||
+                        hostUser?.avatarUrl ||
+                        (requesterId ? getDefaultDiscordAvatar(requesterId, requesterName) : getDefaultDiscordAvatar(undefined, requesterName));
+                      return (
+                        <div className="queue-added-by" style={{ marginLeft: '4px', flexShrink: 0 }} title={`${t('addedByUser')} ${requesterName}`}>
+                          <img
+                            src={requesterAvatar}
+                            alt={requesterName}
+                            style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border-color)' }}
+                            onError={(e) => handleAvatarError(e, requesterId, requesterName)}
+                          />
+                        </div>
+                      );
+                    })()}
 
                     {!isPlayingNow && !(isGuest && activePartyId) && (
                       <button

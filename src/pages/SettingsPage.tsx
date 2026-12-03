@@ -686,31 +686,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {settings.closeToTray && <Check size={14} />}
         </button>
       </div>
-
-      <div className="settings-row">
-        <div>
-          <div className="settings-label">{t('lyricsTranslateLangLabel')}</div>
-          <div className="settings-desc">{t('lyricsTranslateLangDesc')}</div>
-        </div>
-        <select
-          className="settings-select"
-          value={settings.lyricsTargetLang || 'auto'}
-          onChange={(e) => {
-            const val = e.target.value;
-            const updated = { ...settings, lyricsTargetLang: val };
-            setSettings(updated);
-            localStorage.setItem('donpollo_settings', JSON.stringify(updated));
-          }}
-        >
-          <option value="auto">{t('lyricsLangAuto')}</option>
-          <option value="id">Indonesia</option>
-          <option value="en">English</option>
-          <option value="ja">日本語 (Japanese)</option>
-          <option value="ko">한국어 (Korean)</option>
-          <option value="es">Español (Spanish)</option>
-          <option value="fr">Français (French)</option>
-        </select>
-      </div>
     </div>
 
     {/* Audio & Equalizer */}
@@ -1131,7 +1106,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {showAdvancedRam ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           <span>{t('perfAdvancedToggle')}</span>
           {activePerf.ramMode === 'custom' && (
-            <span style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '6px', background: 'var(--accent-primary)', color: '#fff', fontWeight: 700 }}>{t('perfBadgeCustom')}</span>
+            <span style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '6px', background: 'var(--accent-primary)', color: 'var(--accent-text, #ffffff)', fontWeight: 700 }}>{t('perfBadgeCustom')}</span>
           )}
         </button>
 

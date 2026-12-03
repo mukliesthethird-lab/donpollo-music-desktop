@@ -6,6 +6,33 @@ interface ShortcutsModalProps {
   onClose: () => void;
 }
 
+const kbdStyle: React.CSSProperties = {
+  background: 'rgba(255,255,255,0.08)',
+  padding: '3px 7px',
+  borderRadius: '5px',
+  fontSize: '11.5px',
+  border: '1px solid rgba(255,255,255,0.15)',
+  fontFamily: 'monospace',
+  whiteSpace: 'nowrap',
+};
+
+const ShortcutRow: React.FC<{ label: string; keys: string[] }> = ({ label, keys }) => (
+  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
+    <span style={{ color: 'var(--text-primary)' }}>{label}</span>
+    <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+      {keys.map((k, idx) => (
+        <kbd key={idx} style={kbdStyle}>{k}</kbd>
+      ))}
+    </div>
+  </div>
+);
+
+const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: 'var(--accent-primary, #6366f1)', marginBottom: '10px', letterSpacing: '0.05em' }}>
+    {children}
+  </div>
+);
+
 export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
@@ -15,7 +42,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ isOpen, onClose 
         className="modal"
         onClick={e => e.stopPropagation()}
         style={{
-          maxWidth: '580px',
+          maxWidth: '640px',
           width: '92%',
           padding: '24px 28px',
           borderRadius: '16px',
@@ -26,7 +53,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ isOpen, onClose 
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ background: 'var(--accent-primary, #6366f1)', color: 'white', borderRadius: '8px', padding: '6px', display: 'flex' }}>
+            <div style={{ background: 'var(--accent-primary, #6366f1)', color: 'var(--accent-text, white)', borderRadius: '8px', padding: '6px', display: 'flex' }}>
               <Keyboard size={18} />
             </div>
             <div>
@@ -39,85 +66,39 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ isOpen, onClose 
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', maxHeight: '55vh', overflowY: 'auto', paddingRight: '4px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '20px 24px', maxHeight: '60vh', overflowY: 'auto', paddingRight: '4px' }}>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: 'var(--accent-primary, #6366f1)', marginBottom: '10px', letterSpacing: '0.05em' }}>Playback</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Play / Pause</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>Space</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Lagu Berikutnya</span>
-                <div style={{ display: 'flex', gap: '4px' }}>
-                  <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 6px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>Ctrl</kbd>
-                  <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 6px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>→</kbd>
-                </div>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Lagu Sebelumnya</span>
-                <div style={{ display: 'flex', gap: '4px' }}>
-                  <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 6px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>Ctrl</kbd>
-                  <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 6px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>←</kbd>
-                </div>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Maju 5 Detik</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>→</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Mundur 5 Detik</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>←</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Toggle Acak (Shuffle)</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>S</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Toggle Ulang (Repeat)</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>R</kbd>
-              </div>
+            <SectionTitle>Playback & Audio</SectionTitle>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+              <ShortcutRow label="Play / Pause" keys={['Space']} />
+              <ShortcutRow label="Lagu Berikutnya" keys={['Ctrl', '→']} />
+              <ShortcutRow label="Lagu Sebelumnya" keys={['Ctrl', '←']} />
+              <ShortcutRow label="Maju 5 Detik" keys={['→']} />
+              <ShortcutRow label="Mundur 5 Detik" keys={['←']} />
+              <ShortcutRow label="Toggle Acak (Shuffle)" keys={['S']} />
+              <ShortcutRow label="Toggle Ulang (Repeat)" keys={['R']} />
+              <ShortcutRow label="Volume Naik (+5%)" keys={['↑']} />
+              <ShortcutRow label="Volume Turun (-5%)" keys={['↓']} />
+              <ShortcutRow label="Bisu (Mute)" keys={['M']} />
+              <ShortcutRow label="Sukai Lagu (Like)" keys={['L']} />
             </div>
           </div>
 
           <div>
-            <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: 'var(--accent-primary, #6366f1)', marginBottom: '10px', letterSpacing: '0.05em' }}>Audio & Kontrol</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Volume Naik (+5%)</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>↑</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Volume Turun (-5%)</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>↓</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Bisu (Mute)</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>M</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Sukai Lagu (Like)</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>L</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Command Palette</span>
-                <div style={{ display: 'flex', gap: '4px' }}>
-                  <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 6px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>Ctrl</kbd>
-                  <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 6px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>K</kbd>
-                </div>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Fokus Pencarian</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>/</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Shortcut Cheat Sheet</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>?</kbd>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-primary)' }}>Tutup Modal / Batal</span>
-                <kbd style={{ background: 'rgba(255,255,255,0.08)', padding: '3px 8px', borderRadius: '5px', fontSize: '12px', border: '1px solid rgba(255,255,255,0.15)', fontFamily: 'monospace' }}>Esc</kbd>
-              </div>
+            <SectionTitle>Player, Lirik & Navigasi</SectionTitle>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+              <ShortcutRow label="Fullscreen Player" keys={['F']} />
+              <ShortcutRow label="Buka / Tutup Queue" keys={['Q']} />
+              <ShortcutRow label="Buka / Tutup Lirik" keys={['Y']} />
+              <ShortcutRow label="Romanisasi (A/文)" keys={['A']} />
+              <ShortcutRow label="Floating Lyrics Overlay" keys={['Ctrl', 'Shift', 'L']} />
+              <ShortcutRow label="Lock Floating Lyrics" keys={['Ctrl', 'Shift', 'K']} />
+              <ShortcutRow label="Ke Halaman Home" keys={['H']} />
+              <ShortcutRow label="Halaman Sebelum / Berikut" keys={['Alt', '←/→']} />
+              <ShortcutRow label="Command Palette" keys={['Ctrl', 'K']} />
+              <ShortcutRow label="Fokus Pencarian" keys={['/']} />
+              <ShortcutRow label="Shortcut Cheat Sheet" keys={['?']} />
+              <ShortcutRow label="Tutup Fullscreen / Modal" keys={['Esc']} />
             </div>
           </div>
         </div>

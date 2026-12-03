@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { ShortcutsModal } from './ShortcutsModal';
 import { isMixPlaylist, getMixPlaylistCover } from '../utils/spotifyMixCover';
+import { spawnTrackArc } from '../utils/actionMotion';
 import {
   getCleanThumbnail,
   getHighResImage,
@@ -29,7 +30,7 @@ import {
 
 export interface AppModalsProps {
   t: (key: any, params?: Record<string, string>) => string;
-  toastData: { msg: string; type?: string; icon?: React.ReactNode } | null;
+  toastData: { id?: number; msg: string; type?: string; icon?: React.ReactNode } | null;
   showToast: (msg: string, type?: any, icon?: React.ReactNode) => void;
   playlistToDelete: string | null;
   setPlaylistToDelete: (id: string | null) => void;
@@ -197,7 +198,11 @@ export const AppModals: React.FC<AppModalsProps> = ({
       {/* Toast Container */}
       <div style={{ position: 'fixed', bottom: '110px', left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', gap: '12px', zIndex: 9999 }}>
         {toastData && (
-          <div className={`toast-popup ${toastData.type === 'error' ? 'toast-error' : 'toast-success'}`} style={{ position: 'relative', top: 0, left: 0, transform: 'none' }}>
+          <div
+            key={toastData.id ?? toastData.msg}
+            className={`toast-popup toast-popup-inline ${toastData.type === 'error' ? 'toast-error' : 'toast-success'}`}
+            style={{ position: 'relative', top: 0, left: 0, transform: 'none' }}
+          >
             {toastData.icon}
             {toastData.msg}
           </div>
@@ -419,7 +424,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
                         cursor: 'pointer',
                         border: isSelected ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
                         background: isSelected ? 'var(--accent-primary)' : 'rgba(255, 255, 255, 0.04)',
-                        color: isSelected ? '#ffffff' : 'var(--text-secondary)',
+                        color: isSelected ? 'var(--accent-text, #ffffff)' : 'var(--text-secondary)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -514,7 +519,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
                     borderRadius: '8px',
                     fontSize: '13px',
                     fontWeight: 600,
-                    color: '#ffffff',
+                    color: 'var(--accent-text, #ffffff)',
                     background: 'var(--accent-primary)',
                     border: 'none',
                     cursor: 'pointer',
@@ -810,7 +815,18 @@ export const AppModals: React.FC<AppModalsProps> = ({
             ) : (
               <div className="modal-playlist-list">
                 {playlists.filter(pl => pl.discordId === discordUser?.id || pl.collaborators?.includes(discordUser?.id || '')).map(pl => (
-                  <div key={pl.id} className="modal-playlist-item" onClick={() => addSongToPlaylist(pl.id, addToPlaylistSong)}>
+                  <div
+                    key={pl.id}
+                    className="modal-playlist-item"
+                    onClick={(e) => {
+                      spawnTrackArc(
+                        e.currentTarget,
+                        `playlist:${pl.id}`,
+                        getCleanThumbnail(addToPlaylistSong.thumbnail) || getHighResImage(addToPlaylistSong.cover)
+                      );
+                      addSongToPlaylist(pl.id, addToPlaylistSong);
+                    }}
+                  >
                     <div className="modal-playlist-art">
                       {isMixPlaylist(pl) ? (
                         <img src={getMixPlaylistCover(pl, { songs: pl.songs, playHistory, likedSongs })} alt="" />

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, protocol, globalShortcut, Tray, nativeImage, dialog, session, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, protocol, globalShortcut, Tray, nativeImage, dialog, session, screen, clipboard } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as https from 'https';
@@ -768,14 +768,34 @@ function setDiscordAvatarCacheEntry(id: string, entry: { avatarUrl: string, user
   discordAvatarCache.set(id, entry);
 }
 
-async function fetchDiscordUserLive(discordId: string): Promise<{ avatarUrl: string, username?: string, globalName?: string } | null> {
-  const token = process.env.DISCORD_TOKEN;
-  if (!token || !discordId) return null;
+async function fetchDiscordUserLive(discordId: string): Promise<{ avatarUrl: string, username?: string, globalName?: string, avatar?: string | null } | null> {
+  if (!discordId) return null;
 
   const cached = discordAvatarCache.get(discordId);
-  if (cached && (Date.now() - cached.timestamp < 15 * 60 * 1000)) {
+  if (cached && cached.avatarUrl && (Date.now() - cached.timestamp < 15 * 60 * 1000)) {
     return cached;
   }
+
+  // 1. Primary: Query backend API (keeps Bot token securely on VPS and self-heals MySQL for all users)
+  try {
+    const apiData = await apiJson<{ user?: { avatarUrl?: string; username?: string; globalName?: string; avatar?: string | null } | null }>(
+      `/api/desktop/discord/user/${encodeURIComponent(discordId)}`
+    );
+    if (apiData?.user?.avatarUrl) {
+      const entry = {
+        avatarUrl: apiData.user.avatarUrl,
+        username: apiData.user.username,
+        globalName: apiData.user.globalName,
+        timestamp: Date.now(),
+      };
+      setDiscordAvatarCacheEntry(discordId, entry);
+      return { ...entry, avatar: apiData.user.avatar };
+    }
+  } catch { }
+
+  // 2. Dev fallback: Direct Discord Bot API if local .env has DISCORD_TOKEN
+  const token = process.env.DISCORD_TOKEN;
+  if (!token) return cached || null;
 
   setDiscordAvatarCacheEntry(discordId, {
     avatarUrl: cached?.avatarUrl || '',
@@ -790,8 +810,9 @@ async function fetchDiscordUserLive(discordId: string): Promise<{ avatarUrl: str
     });
     if (res.ok) {
       const data: any = await res.json();
+      const ext = data.avatar && String(data.avatar).startsWith('a_') ? 'gif' : 'png';
       const avatarUrl = data.avatar
-        ? `https://cdn.discordapp.com/avatars/${data.id}/${data.avatar}.png`
+        ? `https://cdn.discordapp.com/avatars/${data.id}/${data.avatar}.${ext}`
         : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(data.id) >> 22n) % 6n)}.png`;
 
       const entry = {
@@ -801,7 +822,7 @@ async function fetchDiscordUserLive(discordId: string): Promise<{ avatarUrl: str
         timestamp: Date.now()
       };
       setDiscordAvatarCacheEntry(discordId, entry);
-      return entry;
+      return { ...entry, avatar: data.avatar || null };
     }
   } catch (e) {
     console.error(`Failed to fetch Discord user live for ${discordId}:`, e);
@@ -1085,19 +1106,34 @@ ipcMain.on('clear-activity', () => {
   }
 });
 
-const ytmArtistCache = new Map<string, { name: string; avatar: string; subtitle: string; browseId?: string } | null>();
+type YtmArtistInfo = { name: string; avatar: string; subtitle: string; browseId?: string; verified?: boolean };
+const ytmArtistCache = new Map<string, YtmArtistInfo[]>();
 const YTM_ARTIST_CACHE_MAX = 80;
 
-ipcMain.handle('search-ytm-artist', async (_event, query: string, hl = 'en') => {
-  try {
-    const cleanQ = String(query || '').trim();
-    if (cleanQ.length < 1) return null;
-    const cacheKey = `${hl}:${cleanQ.toLowerCase()}`;
-    if (ytmArtistCache.has(cacheKey)) {
-      return ytmArtistCache.get(cacheKey) ?? null;
-    }
+function parseArtistAudienceCount(subtitle: string): number {
+  if (!subtitle) return 0;
+  const s = subtitle.toLowerCase().replace(/,/g, '.');
+  const m = s.match(/(\d+(?:\.\d+)?)\s*(b|m|jt|k|rb|万|억|만)?/);
+  if (!m) return 0;
+  const val = parseFloat(m[1]);
+  if (isNaN(val)) return 0;
+  const unit = m[2] || '';
+  if (unit === 'b') return val * 1_000_000_000;
+  if (unit === 'm' || unit === 'jt') return val * 1_000_000;
+  if (unit === 'k' || unit === 'rb') return val * 1_000;
+  if (unit === '万' || unit === '만') return val * 10_000;
+  if (unit === '억') return val * 100_000_000;
+  return val;
+}
 
-    const res = await fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
+function isMonthlyAudienceSubtitle(subtitle: string): boolean {
+  return /monthly|bulanan|月間|월간/i.test(subtitle || '');
+}
+
+async function fetchYtmBrowseArtistMeta(browseId: string, hl = 'en'): Promise<{ name?: string; subtitle?: string; avatar?: string } | null> {
+  try {
+    if (!browseId) return null;
+    const res = await fetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1114,58 +1150,270 @@ ipcMain.handle('search-ytm-artist', async (_event, query: string, hl = 'en') => 
             gl: 'ID',
           },
         },
-        query: cleanQ,
-        params: 'EgWKAQIgAWoKEAkQChAFEAMQCQ==',
+        browseId,
       }),
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(5000),
     });
-
     if (!res.ok) return null;
     const data: any = await res.json();
-    const tabs = data?.contents?.tabbedSearchResultsRenderer?.tabs || [];
-    const sections = tabs[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+    const hdr = data?.header?.musicImmersiveHeaderRenderer || data?.header?.musicVisualHeaderRenderer;
+    if (!hdr) return null;
+    const name = (hdr.title?.runs || []).map((x: any) => x?.text || '').join('').trim();
+    const monthly = (hdr.monthlyListenerCount?.runs || []).map((x: any) => x?.text || '').join('').trim();
+    const thumbs = hdr.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+    let avatar = thumbs[thumbs.length - 1]?.url || '';
+    if (avatar.startsWith('//')) avatar = `https:${avatar}`;
+    if (avatar) {
+      avatar = avatar.replace(/=w\d+-h\d+.*/, '=w544-h544-p-l90-rj').replace(/=s\d+.*/, '=s544-c-k-c0x00ffffff-no-rj');
+    }
+    return { name: name || undefined, subtitle: monthly || undefined, avatar: avatar || undefined };
+  } catch {
+    return null;
+  }
+}
 
-    const candidates: { name: string; avatar: string; subtitle: string; browseId?: string }[] = [];
-    for (const sec of sections) {
-      const shelf = sec?.musicShelfRenderer;
-      if (!shelf?.contents) continue;
-      for (const item of shelf.contents.slice(0, 5)) {
-        const r = item?.musicResponsiveListItemRenderer;
-        if (!r) continue;
-        const cols = r.flexColumns || [];
-        const name = cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.[0]?.text || '';
-        if (!name) continue;
-        const rawSub = (cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [])
-          .map((x: any) => x?.text || '')
-          .join('');
-        const subtitle = rawSub.replace(/^(Artist|Artis|アーティスト|아티스트)\s*[•·]\s*/i, '').trim();
-        const thumbs = r.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
-        let avatar = thumbs[thumbs.length - 1]?.url || '';
-        if (avatar) {
-          avatar = avatar.replace(/=w\d+-h\d+.*/, '=w544-h544-p-l90-rj').replace(/=s\d+.*/, '=s544-c-k-c0x00ffffff-no-rj');
+async function fetchYtmArtistsList(query: string, hl = 'en', limit = 6): Promise<YtmArtistInfo[]> {
+  try {
+    const cleanQ = String(query || '').trim();
+    if (cleanQ.length < 1) return [];
+    const cacheKey = `${hl}:${cleanQ.toLowerCase()}`;
+    if (ytmArtistCache.has(cacheKey)) {
+      return (ytmArtistCache.get(cacheKey) || []).slice(0, limit);
+    }
+
+    const commonHeaders = {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+    };
+
+    // 1. Primary source: YouTube Music Artists (WEB_REMIX)
+    //    Secondary check: YouTube Official Artist Channels (AUDIO_BADGE) ONLY to verify/rescue missing exact-name YTM artists
+    const [ytmRes, ytOfficialRes] = await Promise.allSettled([
+      fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
+        method: 'POST',
+        headers: {
+          ...commonHeaders,
+          'Origin': 'https://music.youtube.com',
+          'Referer': 'https://music.youtube.com/',
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'WEB_REMIX',
+              clientVersion: '1.20240101.01.00',
+              hl: hl || 'en',
+              gl: 'ID',
+            },
+          },
+          query: cleanQ,
+          params: 'EgWKAQIgAWoKEAkQChAFEAMQCQ==',
+        }),
+        signal: AbortSignal.timeout(7000),
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+        method: 'POST',
+        headers: {
+          ...commonHeaders,
+          'Origin': 'https://www.youtube.com',
+          'Referer': 'https://www.youtube.com/',
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'WEB',
+              clientVersion: '2.20240101.00.00',
+              hl: hl || 'en',
+              gl: 'ID',
+            },
+          },
+          query: cleanQ,
+          params: 'EgIQAg%3D%3D',
+        }),
+        signal: AbortSignal.timeout(7000),
+      }).then((r) => (r.ok ? r.json() : null)),
+    ]);
+
+    const ytmArtists: YtmArtistInfo[] = [];
+    const seenYtm = new Set<string>();
+
+    // Parse YouTube Music Artists FIRST (authoritative YTM avatar, browseId, monthly audience)
+    if (ytmRes.status === 'fulfilled' && ytmRes.value) {
+      const tabs = ytmRes.value?.contents?.tabbedSearchResultsRenderer?.tabs || [];
+      const sections = tabs[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+      for (const sec of sections) {
+        const shelf = sec?.musicShelfRenderer;
+        if (!shelf?.contents) continue;
+        for (const item of shelf.contents.slice(0, 14)) {
+          const r = item?.musicResponsiveListItemRenderer;
+          if (!r) continue;
+          const cols = r.flexColumns || [];
+          const name = (cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.[0]?.text || '').trim();
+          if (!name) continue;
+          const rawSub = (cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [])
+            .map((x: any) => x?.text || '')
+            .join('');
+          const subtitle = rawSub.replace(/^(Artist|Artis|アーティスト|아티스트)\s*[•·]\s*/i, '').trim();
+          const thumbs = r.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+          let avatar = thumbs[thumbs.length - 1]?.url || '';
+          if (avatar.startsWith('//')) avatar = `https:${avatar}`;
+          if (avatar) {
+            avatar = avatar.replace(/=w\d+-h\d+.*/, '=w544-h544-p-l90-rj').replace(/=s\d+.*/, '=s544-c-k-c0x00ffffff-no-rj');
+          }
+          const browseId = r.navigationEndpoint?.browseEndpoint?.browseId || undefined;
+          const dkey = browseId ? `id:${browseId}` : `name:${name.toLowerCase()}`;
+          if (seenYtm.has(dkey)) continue;
+          seenYtm.add(dkey);
+          // On YouTube Music, having a monthly audience count signifies an active/verified YTM Artist profile
+          const hasMonthly = isMonthlyAudienceSubtitle(subtitle);
+          ytmArtists.push({ name, avatar, subtitle, browseId, verified: hasMonthly });
         }
-        const browseId = r.navigationEndpoint?.browseEndpoint?.browseId || undefined;
-        candidates.push({ name, avatar, subtitle, browseId });
       }
     }
 
+    // Parse YouTube Official Artist Channels (AUDIO_BADGE) ONLY to:
+    // (a) confirm verified status on matching YTM entries, and
+    // (b) rescue an exact-name Official Artist Channel missing from YTM search ONLY if YTM Browse confirms it has monthly audience
+    const ytBadgeIds = new Set<string>();
+    const ytBadgeNames = new Set<string>();
+    const exactYtCandidates: YtmArtistInfo[] = [];
     const qLower = cleanQ.toLowerCase();
-    const picked =
-      candidates.find((c) => c.name.toLowerCase() === qLower) ||
-      candidates.find((c) => c.name.toLowerCase().startsWith(qLower)) ||
-      candidates[0] ||
-      null;
+
+    if (ytOfficialRes.status === 'fulfilled' && ytOfficialRes.value) {
+      const sections = ytOfficialRes.value?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+      for (const sec of sections) {
+        const items = sec?.itemSectionRenderer?.contents || [];
+        for (const item of items) {
+          const ch = item?.channelRenderer;
+          if (!ch) continue;
+          const badges: string[] = (ch.ownerBadges || []).map((b: any) => b?.metadataBadgeRenderer?.icon?.iconType || '');
+          if (!badges.includes('AUDIO_BADGE')) continue;
+
+          const name = (ch.title?.simpleText || (ch.title?.runs || []).map((x: any) => x?.text || '').join('')).trim();
+          if (!name) continue;
+          const browseId = ch.channelId || undefined;
+          if (browseId) ytBadgeIds.add(browseId);
+          ytBadgeNames.add(name.toLowerCase());
+
+          if (name.toLowerCase() === qLower && browseId) {
+            const subCandidates = [
+              ch.videoCountText?.simpleText || '',
+              ch.subscriberCountText?.simpleText || '',
+            ].map((s) => String(s || '').trim()).filter((s) => s && !s.startsWith('@'));
+            const thumbs = ch.thumbnail?.thumbnails || [];
+            let avatar = thumbs[thumbs.length - 1]?.url || '';
+            if (avatar.startsWith('//')) avatar = `https:${avatar}`;
+            if (avatar) {
+              avatar = avatar.replace(/=s\d+.*/, '=s544-c-k-c0x00ffffff-no-rj');
+            }
+            exactYtCandidates.push({ name, avatar, subtitle: subCandidates[0] || '', browseId, verified: true });
+          }
+        }
+      }
+    }
+
+    // Enrich verified flag on existing YTM artists without touching YTM avatar/monthly audience
+    for (const a of ytmArtists) {
+      if ((a.browseId && ytBadgeIds.has(a.browseId)) || (isMonthlyAudienceSubtitle(a.subtitle) && ytBadgeNames.has(a.name.toLowerCase()))) {
+        a.verified = true;
+      }
+    }
+
+    // If YTM search has NO exact-name artist with monthly audience, verify exact AUDIO_BADGE candidate directly on YouTube Music Browse
+    const hasExactYtmMonthly = ytmArtists.some(
+      (a) => a.name.toLowerCase() === qLower && isMonthlyAudienceSubtitle(a.subtitle)
+    );
+    if (!hasExactYtmMonthly && exactYtCandidates.length > 0) {
+      const candidate = exactYtCandidates[0];
+      if (candidate.browseId && !ytmArtists.some((a) => a.browseId === candidate.browseId)) {
+        const ytmMeta = await fetchYtmBrowseArtistMeta(candidate.browseId, hl);
+        if (ytmMeta && ytmMeta.subtitle && isMonthlyAudienceSubtitle(ytmMeta.subtitle)) {
+          // Verified genuine YouTube Music Artist with monthly audience!
+          ytmArtists.unshift({
+            name: ytmMeta.name || candidate.name,
+            avatar: candidate.avatar || ytmMeta.avatar || '',
+            subtitle: ytmMeta.subtitle,
+            browseId: candidate.browseId,
+            verified: true,
+          });
+        }
+      }
+    }
+
+    // Deduplicate same exact lowercase name when one is verified YTM monthly-audience and another is an unverified small duplicate
+    const dedupedByName = new Map<string, YtmArtistInfo>();
+    for (const a of ytmArtists) {
+      const nk = a.name.toLowerCase();
+      const prev = dedupedByName.get(nk);
+      if (!prev) {
+        dedupedByName.set(nk, a);
+      } else {
+        const aRank = (isMonthlyAudienceSubtitle(a.subtitle) ? 2 : 0) + (a.verified ? 1 : 0);
+        const pRank = (isMonthlyAudienceSubtitle(prev.subtitle) ? 2 : 0) + (prev.verified ? 1 : 0);
+        if (aRank > pRank || (aRank === pRank && parseArtistAudienceCount(a.subtitle) > parseArtistAudienceCount(prev.subtitle))) {
+          dedupedByName.set(nk, a);
+        }
+      }
+    }
+
+    const allCandidates = Array.from(dedupedByName.values());
+    const qTokens = qLower.split(/\s+/).filter(Boolean);
+
+    const nameMatchTier = (name: string): number => {
+      const n = name.toLowerCase().trim();
+      if (n === qLower) return 1000;
+      if (n.startsWith(qLower)) return 800;
+      if (n.includes(qLower)) return 600;
+      if (qTokens.length > 0 && qTokens.every((tok) => n.includes(tok))) return 500;
+      if (qTokens.length > 0 && qTokens.some((tok) => tok.length >= 2 && n.includes(tok))) return 300;
+      return 0;
+    };
+
+    const isVerifiedYtmArtist = (c: YtmArtistInfo): boolean => {
+      return isMonthlyAudienceSubtitle(c.subtitle) || Boolean(c.verified);
+    };
+
+    const isQualityYtmArtist = (c: YtmArtistInfo): boolean => {
+      if (isVerifiedYtmArtist(c)) return true;
+      return parseArtistAudienceCount(c.subtitle) >= 5000;
+    };
+
+    const directMatches = allCandidates.filter((c) => nameMatchTier(c.name) >= 300);
+    const pool = directMatches.length > 0 ? directMatches : allCandidates;
+    const verifiedPool = pool.filter(isVerifiedYtmArtist);
+    const qualityPool = pool.filter(isQualityYtmArtist);
+    const finalPool = verifiedPool.length > 0 ? verifiedPool : (qualityPool.length > 0 ? qualityPool : pool);
+
+    const scored = finalPool.map((c) => {
+      const tier = nameMatchTier(c.name);
+      const ytmMonthlyBoost = isMonthlyAudienceSubtitle(c.subtitle) ? 700 : 0;
+      const verifiedBoost = c.verified ? 150 : 0;
+      const audience = parseArtistAudienceCount(c.subtitle);
+      const popBoost = audience > 0 ? Math.min(200, Math.log10(Math.max(10, audience)) * 30) : 0;
+      return { c, score: tier + ytmMonthlyBoost + verifiedBoost + popBoost };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    const ranked = scored.map((x) => x.c).slice(0, 8);
 
     if (ytmArtistCache.size >= YTM_ARTIST_CACHE_MAX) {
       const firstKey = ytmArtistCache.keys().next().value;
       if (firstKey !== undefined) ytmArtistCache.delete(firstKey);
     }
-    ytmArtistCache.set(cacheKey, picked);
-    return picked;
+    ytmArtistCache.set(cacheKey, ranked);
+    return ranked.slice(0, limit);
   } catch (e) {
     console.warn('[search-ytm-artist] failed:', e);
-    return null;
+    return [];
   }
+}
+
+ipcMain.handle('search-ytm-artist', async (_event, query: string, hl = 'en') => {
+  const list = await fetchYtmArtistsList(query, hl, 1);
+  return list[0] ?? null;
+});
+
+ipcMain.handle('search-ytm-artists', async (_event, query: string, hl = 'en', limit = 6) => {
+  return fetchYtmArtistsList(query, hl, Math.max(1, Math.min(10, Number(limit) || 6)));
 });
 
 ipcMain.handle('fetch-url', async (_event, url: string) => {
@@ -1185,6 +1433,62 @@ ipcMain.handle('fetch-url', async (_event, url: string) => {
   }
 });
 ipcMain.handle('fetch-text', async (event, url: string) => { try { const res = await fetch(url, { headers: { 'User-Agent': 'DonPollo/1.0' } }); return await res.text(); } catch (err: any) { throw err; } });
+
+ipcMain.handle('fetch-image-data-url', async (_event, url: string) => {
+  try {
+    if (!url || typeof url !== 'string') return null;
+    if (url.startsWith('data:image/')) return url;
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const res = await fetch(parsed.toString(), {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return null;
+    const mime = res.headers.get('content-type')?.split(';')[0]?.trim() || 'image/jpeg';
+    if (!mime.startsWith('image/')) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0 || buf.length > 8 * 1024 * 1024) return null;
+    return `data:${mime};base64,${buf.toString('base64')}`;
+  } catch {
+    return null;
+  }
+});
+
+ipcMain.handle('save-image-data-url', async (_event, dataUrl: string, defaultName = 'donpollo-wrapped.png') => {
+  try {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
+      return { saved: false };
+    }
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow!, {
+      title: 'Simpan DonPollo Wrapped Card',
+      defaultPath: path.join(app.getPath('pictures'), defaultName),
+      filters: [{ name: 'PNG Image', extensions: ['png'] }],
+    });
+    if (canceled || !filePath) return { saved: false, canceled: true };
+    const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
+    fs.writeFileSync(filePath, Buffer.from(base64, 'base64'));
+    return { saved: true, filePath };
+  } catch (err) {
+    console.error('Failed to save wrapped image:', err);
+    return { saved: false };
+  }
+});
+
+ipcMain.handle('copy-image-data-url', async (_event, dataUrl: string) => {
+  try {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      return { copied: false };
+    }
+    const img = nativeImage.createFromDataURL(dataUrl);
+    if (img.isEmpty()) return { copied: false };
+    clipboard.writeImage(img);
+    return { copied: true };
+  } catch (err) {
+    console.error('Failed to copy wrapped image:', err);
+    return { copied: false };
+  }
+});
 
 // ── YouTube Music Search via Innertube API ──────────────────────────────────
 // Uses YouTube Music's internal API to return proper audio results (album art, 
@@ -2096,78 +2400,360 @@ ipcMain.on('notify-closing', async (event, discordId) => {
 const getAnalyticsPath = () => path.join(app.getPath('userData'), 'analytics.json');
 const getMoodPath = () => path.join(app.getPath('userData'), 'mood.json');
 
-ipcMain.on('track-song', (event, songData) => {
+function readJsonArraySafe(filePath: string): any[] {
   try {
+    if (!fs.existsSync(filePath)) return [];
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function normalizeWrappedSongTitle(title: string): string {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/\s*(\(|\[)[^)\]]*(official|audio|video|lyric|visualizer|mv|m\/v|remastered|4k|hd|hq|live)[^)\]]*(\)|\])/gi, '')
+    .replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+/g, ' ')
+    .trim();
+}
+
+function splitWrappedArtists(raw: string): string[] {
+  const parts = String(raw || '')
+    .split(/\s*(?:,|&|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\/)\s*/i)
+    .map(p => p.trim())
+    .filter(p => p.length > 0 && p.toLowerCase() !== 'unknown artist');
+  return Array.from(new Set(parts));
+}
+
+ipcMain.on('track-song', (_event, songData) => {
+  try {
+    if (!songData || (!songData.title && !songData.id)) return;
     const analyticsPath = getAnalyticsPath();
-    let data: any[] = [];
-    if (fs.existsSync(analyticsPath)) {
-      data = JSON.parse(fs.readFileSync(analyticsPath, 'utf8'));
+    const data = readJsonArraySafe(analyticsPath);
+    const playSessionKey = typeof songData.playSessionKey === 'string' ? songData.playSessionKey : '';
+    const listenedSeconds = typeof songData.listenedSeconds === 'number' && songData.listenedSeconds > 0
+      ? Math.round(songData.listenedSeconds)
+      : undefined;
+
+    if (playSessionKey) {
+      for (let i = data.length - 1; i >= Math.max(0, data.length - 30); i--) {
+        if (data[i]?.playSessionKey === playSessionKey) {
+          if (listenedSeconds !== undefined) {
+            data[i].listenedSeconds = Math.max(data[i].listenedSeconds || 0, listenedSeconds);
+          }
+          if (songData.youtubeId && !data[i].youtubeId) data[i].youtubeId = songData.youtubeId;
+          if ((songData.cover || songData.thumbnail) && !data[i].cover) {
+            data[i].cover = songData.cover || songData.thumbnail;
+          }
+          fs.writeFileSync(analyticsPath, JSON.stringify(data));
+          return;
+        }
+      }
     }
-    data.push({ ...songData, timestamp: Date.now() });
+
+    const entry = {
+      id: songData.id || null,
+      youtubeId: songData.youtubeId || null,
+      title: songData.title || '',
+      artist: songData.artist || 'Unknown Artist',
+      cover: songData.cover || songData.thumbnail || '',
+      thumbnail: songData.thumbnail || songData.cover || '',
+      duration: typeof songData.duration === 'number' ? songData.duration : 0,
+      isPodcast: Boolean(songData.isPodcast),
+      ...(listenedSeconds !== undefined ? { listenedSeconds } : {}),
+      ...(playSessionKey ? { playSessionKey } : {}),
+      ...(songData.userId ? { userId: String(songData.userId) } : {}),
+      timestamp: Date.now(),
+    };
+    data.push(entry);
     fs.writeFileSync(analyticsPath, JSON.stringify(data));
   } catch (err) {
     console.error('Error tracking song:', err);
   }
 });
 
-ipcMain.on('track-mood', (event, mood) => {
+ipcMain.on('track-mood', (_event, payload) => {
   try {
+    const mood = typeof payload === 'string' ? payload : payload?.mood;
+    if (!mood) return;
+    const userId = typeof payload === 'object' && payload?.userId ? String(payload.userId) : undefined;
     const moodPath = getMoodPath();
-    let data: any[] = [];
-    if (fs.existsSync(moodPath)) {
-      data = JSON.parse(fs.readFileSync(moodPath, 'utf8'));
-    }
-    data.push({ mood, timestamp: Date.now() });
+    const data = readJsonArraySafe(moodPath);
+    data.push({ mood, ...(userId ? { userId } : {}), timestamp: Date.now() });
     fs.writeFileSync(moodPath, JSON.stringify(data));
   } catch (err) {
     console.error('Error tracking mood:', err);
   }
 });
 
-ipcMain.handle('get-analytics', async () => {
+ipcMain.handle('get-analytics', async (_event, opts?: { year?: number; userId?: string }) => {
   try {
-    const analyticsPath = getAnalyticsPath();
-    const moodPath = getMoodPath();
-    let history: any[] = [];
-    let moods: any[] = [];
-    if (fs.existsSync(analyticsPath)) history = JSON.parse(fs.readFileSync(analyticsPath, 'utf8'));
-    if (fs.existsSync(moodPath)) moods = JSON.parse(fs.readFileSync(moodPath, 'utf8'));
+    const rawHistory = readJsonArraySafe(getAnalyticsPath());
+    const rawMoods = readJsonArraySafe(getMoodPath());
 
-    const totalListenSeconds = history.reduce((acc, s) => acc + (s.duration || 0), 0);
+    const targetYear = opts?.year || new Date().getFullYear();
+    const targetUserId = opts?.userId ? String(opts.userId) : null;
 
-    const songCount: Record<string, any> = {};
-    const artistCount: Record<string, { count: number, cover: string }> = {};
+    const matchUser = (entry: any) => !targetUserId || !entry?.userId || String(entry.userId) === targetUserId;
+    const userHistory = rawHistory.filter(matchUser);
+    const userMoods = rawMoods.filter(matchUser);
+
+    const inTargetYear = (entry: any) => {
+      if (!entry?.timestamp) return true;
+      return new Date(entry.timestamp).getFullYear() === targetYear;
+    };
+
+    const yearHistory = userHistory.filter(inTargetYear);
+    const useYearFilter = yearHistory.length > 0;
+    const history = useYearFilter ? yearHistory : userHistory;
+    const moods = useYearFilter ? userMoods.filter(inTargetYear) : userMoods;
+
+    let totalListenSeconds = 0;
+    let musicHistoryCount = 0;
+    let podcastCount = 0;
+
+    const songCount: Record<string, { song: any; count: number; listenSeconds: number }> = {};
+    const artistCount: Record<string, { count: number; listenSeconds: number; cover: string }> = {};
+
+    // Time-based insights (local time of the user's machine)
+    const hourCounts: number[] = new Array(24).fill(0);
+    const weekdayCounts: number[] = new Array(7).fill(0);
+    const monthStats = Array.from({ length: 12 }, () => ({
+      plays: 0,
+      listenSeconds: 0,
+      songs: {} as Record<string, number>,
+      artists: {} as Record<string, number>,
+      newArtists: 0,
+    }));
+    const dayKeys = new Set<string>();
+    const daySongCount: Record<string, number> = {};
+    const artistFirstSeen: Record<string, number> = {};
+    const artistSongKeys: Record<string, Set<string>> = {};
+    const artistMonthPlays: Record<string, number[]> = {};
+    let introEntry: { song: any; timestamp: number; key: string } | null = null;
+    let completionSum = 0;
+    let completionSamples = 0;
+    let skipCount = 0;
+    const toDayKey = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
     history.forEach(s => {
-      if (!s.title || !s.artist) return; // Skip invalid entries
-      if (!songCount[s.id]) songCount[s.id] = { song: s, count: 0 };
-      songCount[s.id].count++;
+      if (!s || !s.title || !s.artist) return;
+      const playSec = typeof s.listenedSeconds === 'number' && s.listenedSeconds > 0
+        ? s.listenedSeconds
+        : (typeof s.duration === 'number' && s.duration > 0 ? s.duration : 0);
+      totalListenSeconds += playSec;
 
-      if (!artistCount[s.artist]) artistCount[s.artist] = { count: 0, cover: s.cover || s.thumbnail || '' };
-      artistCount[s.artist].count++;
+      if (s.isPodcast) {
+        podcastCount++;
+        return;
+      }
+
+      musicHistoryCount++;
+      const artists = splitWrappedArtists(s.artist);
+      const primaryArtist = (artists[0] || s.artist || '').toLowerCase().trim();
+      const normTitle = normalizeWrappedSongTitle(s.title);
+      const songKey = normTitle && primaryArtist
+        ? `${normTitle}::${primaryArtist}`
+        : String(s.youtubeId || s.id || `${s.title}::${s.artist}`);
+
+      if (!songCount[songKey]) {
+        songCount[songKey] = { song: { ...s }, count: 0, listenSeconds: 0 };
+      } else {
+        // Prefer richer metadata (cover / youtubeId / valid id) if later play resolved it
+        const existing = songCount[songKey].song;
+        if (!existing.youtubeId && s.youtubeId) existing.youtubeId = s.youtubeId;
+        if ((!existing.id || existing.id === 'null') && s.id) existing.id = s.id;
+        if (!existing.cover && (s.cover || s.thumbnail)) existing.cover = s.cover || s.thumbnail;
+        if (!existing.thumbnail && (s.thumbnail || s.cover)) existing.thumbnail = s.thumbnail || s.cover;
+        if ((!existing.duration || existing.duration <= 0) && s.duration > 0) existing.duration = s.duration;
+      }
+      songCount[songKey].count++;
+      songCount[songKey].listenSeconds += playSec;
+
+      const ts = typeof s.timestamp === 'number' && s.timestamp > 0 ? s.timestamp : null;
+      const date = ts ? new Date(ts) : null;
+      const monthIdx = date ? date.getMonth() : -1;
+
+      if (typeof s.listenedSeconds === 'number' && s.listenedSeconds > 0 && typeof s.duration === 'number' && s.duration > 0) {
+        const ratio = Math.min(1, s.listenedSeconds / s.duration);
+        completionSum += ratio;
+        completionSamples++;
+        if (s.listenedSeconds < 30 && ratio < 0.5) skipCount++;
+      }
+
+      if (date && ts) {
+        hourCounts[date.getHours()]++;
+        weekdayCounts[date.getDay()]++;
+        const dk = toDayKey(date);
+        dayKeys.add(dk);
+        const dsKey = `${dk}|${songKey}`;
+        daySongCount[dsKey] = (daySongCount[dsKey] || 0) + 1;
+        const ms = monthStats[monthIdx];
+        ms.plays++;
+        ms.listenSeconds += playSec;
+        ms.songs[songKey] = (ms.songs[songKey] || 0) + 1;
+        if (!introEntry || ts < introEntry.timestamp) {
+          introEntry = { song: s, timestamp: ts, key: songKey };
+        }
+      }
+
+      artists.forEach(artistName => {
+        if (!artistCount[artistName]) {
+          artistCount[artistName] = { count: 0, listenSeconds: 0, cover: s.cover || s.thumbnail || '' };
+        } else if (!artistCount[artistName].cover && (s.cover || s.thumbnail)) {
+          artistCount[artistName].cover = s.cover || s.thumbnail;
+        }
+        artistCount[artistName].count++;
+        artistCount[artistName].listenSeconds += playSec;
+        if (!artistSongKeys[artistName]) artistSongKeys[artistName] = new Set();
+        artistSongKeys[artistName].add(songKey);
+        if (date && ts) {
+          const ms = monthStats[monthIdx];
+          ms.artists[artistName] = (ms.artists[artistName] || 0) + 1;
+          if (!artistMonthPlays[artistName]) artistMonthPlays[artistName] = new Array(12).fill(0);
+          artistMonthPlays[artistName][monthIdx]++;
+          if (artistFirstSeen[artistName] === undefined || ts < artistFirstSeen[artistName]) {
+            artistFirstSeen[artistName] = ts;
+          }
+        }
+      });
     });
 
-    const topSongs = Object.values(songCount).sort((a: any, b: any) => b.count - a.count).slice(0, 5);
-    const topArtists = Object.keys(artistCount).map(artist => ({ artist, count: artistCount[artist].count, cover: artistCount[artist].cover })).sort((a, b) => b.count - a.count);
+    // New artists discovered per month (based on first play this period)
+    Object.values(artistFirstSeen).forEach(ts => {
+      monthStats[new Date(ts).getMonth()].newArtists++;
+    });
+
+    const pickTopKey = (rec: Record<string, number>) => {
+      let best: string | null = null;
+      let bestCount = 0;
+      Object.keys(rec).forEach(k => {
+        if (rec[k] > bestCount) { best = k; bestCount = rec[k]; }
+      });
+      return { key: best as string | null, count: bestCount };
+    };
+
+    const monthly = monthStats.map((ms, month) => {
+      const topSongPick = pickTopKey(ms.songs);
+      const topArtistPick = pickTopKey(ms.artists);
+      return {
+        month,
+        plays: ms.plays,
+        listenSeconds: ms.listenSeconds,
+        newArtists: ms.newArtists,
+        topSong: topSongPick.key && songCount[topSongPick.key]
+          ? { song: songCount[topSongPick.key].song, count: topSongPick.count }
+          : null,
+        topArtist: topArtistPick.key ? { artist: topArtistPick.key, count: topArtistPick.count } : null,
+      };
+    });
+
+    // Longest consecutive-day listening streak
+    const sortedDays = Array.from(dayKeys).sort();
+    let longestStreak = { days: 0, start: null as string | null, end: null as string | null };
+    let runStart: string | null = null;
+    let runLen = 0;
+    let prevDayMs: number | null = null;
+    sortedDays.forEach(dk => {
+      const [y, m, d] = dk.split('-').map(Number);
+      const dayMs = new Date(y, m - 1, d).getTime();
+      if (prevDayMs !== null && Math.round((dayMs - prevDayMs) / 86400000) === 1) {
+        runLen++;
+      } else {
+        runLen = 1;
+        runStart = dk;
+      }
+      if (runLen > longestStreak.days) longestStreak = { days: runLen, start: runStart, end: dk };
+      prevDayMs = dayMs;
+    });
+
+    // Obsession day: most plays of a single song within one day
+    let obsessionDay: { date: string; song: any; count: number } | null = null;
+    Object.keys(daySongCount).forEach(k => {
+      const count = daySongCount[k];
+      if (count < 2) return;
+      if (!obsessionDay || count > obsessionDay.count) {
+        const sep = k.indexOf('|');
+        const sKey = k.slice(sep + 1);
+        if (songCount[sKey]) obsessionDay = { date: k.slice(0, sep), song: songCount[sKey].song, count };
+      }
+    });
+
+    let peakHour: number | null = null;
+    let peakHourCount = 0;
+    hourCounts.forEach((c, h) => { if (c > peakHourCount) { peakHourCount = c; peakHour = h; } });
+
+    let peakMonth: number | null = null;
+    let peakMonthPlays = 0;
+    monthly.forEach(m => { if (m.plays > peakMonthPlays) { peakMonthPlays = m.plays; peakMonth = m.month; } });
+
+    const topSongs = Object.values(songCount)
+      .sort((a, b) => (b.count - a.count) || (b.listenSeconds - a.listenSeconds))
+      .slice(0, 5);
+
+    const topArtists = Object.keys(artistCount)
+      .map(artist => ({
+        artist,
+        count: artistCount[artist].count,
+        listenSeconds: artistCount[artist].listenSeconds,
+        cover: artistCount[artist].cover,
+      }))
+      .sort((a, b) => (b.count - a.count) || (b.listenSeconds - a.listenSeconds));
+
+    // Trading-card details for the #1 artist
+    const topArtistName = topArtists[0]?.artist;
+    let topArtistDetails: any = null;
+    if (topArtistName) {
+      const monthsArr = artistMonthPlays[topArtistName] || [];
+      let artistPeakMonth: number | null = null;
+      let artistPeakPlays = 0;
+      monthsArr.forEach((c, i) => { if (c > artistPeakPlays) { artistPeakPlays = c; artistPeakMonth = i; } });
+      topArtistDetails = {
+        artist: topArtistName,
+        uniqueSongs: artistSongKeys[topArtistName]?.size || 0,
+        firstPlayed: artistFirstSeen[topArtistName] || null,
+        peakMonth: artistPeakMonth,
+        sharePct: musicHistoryCount > 0 ? Math.round((topArtists[0].count / musicHistoryCount) * 100) : 0,
+      };
+    }
+
+    const intro = introEntry as { song: any; timestamp: number; key: string } | null;
 
     const moodCount: Record<string, number> = {};
     moods.forEach(m => {
-      moodCount[m.mood] = (moodCount[m.mood] || 0) + 1;
+      if (m?.mood) moodCount[m.mood] = (moodCount[m.mood] || 0) + 1;
     });
-    let topMood = null;
-    let max = 0;
+    let topMood: string | null = null;
+    let maxMood = 0;
     Object.keys(moodCount).forEach(k => {
-      if (moodCount[k] > max) { max = moodCount[k]; topMood = k; }
+      if (moodCount[k] > maxMood) { maxMood = moodCount[k]; topMood = k; }
     });
 
     return {
+      year: targetYear,
       totalListenSeconds,
       topSongs,
       topArtists,
       topMood,
-      historyCount: history.length,
+      moodCount,
+      historyCount: musicHistoryCount,
+      podcastCount,
       uniqueSongsCount: Object.keys(songCount).length,
-      uniqueArtistsCount: Object.keys(artistCount).length
+      uniqueArtistsCount: Object.keys(artistCount).length,
+      introTrack: intro ? { song: intro.song, timestamp: intro.timestamp } : null,
+      hourCounts,
+      weekdayCounts,
+      peakHour,
+      monthly,
+      peakMonth,
+      activeDays: dayKeys.size,
+      longestStreak,
+      obsessionDay,
+      completionRate: completionSamples > 0 ? Math.round((completionSum / completionSamples) * 100) : null,
+      skipCount,
+      topArtistDetails,
     };
   } catch (err) {
     console.error('Error getting analytics:', err);

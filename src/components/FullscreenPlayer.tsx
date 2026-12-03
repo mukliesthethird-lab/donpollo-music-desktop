@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { X, Shuffle, SkipBack, Play, Pause, SkipForward, Repeat, Repeat1, Languages, Check } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Shuffle, SkipBack, Play, Pause, SkipForward, Repeat, Repeat1 } from 'lucide-react';
 import { getCleanThumbnail, getHighResImage } from '../utils/mediaHelpers';
 import { KaraokeLine } from './KaraokeLine';
 import type { LyricWord } from '../utils/karaokeLyrics';
+import { pulseMotionClass } from '../utils/actionMotion';
 
 interface FullscreenPlayerProps {
   isOpen: boolean;
@@ -22,12 +23,6 @@ interface FullscreenPlayerProps {
   updateAndSaveLyricsOffset: (delta: number, isReset?: boolean) => void;
   showRomanized: boolean;
   setShowRomanized: (val: boolean) => void;
-  showLyricTranslation: boolean;
-  setShowLyricTranslation: React.Dispatch<React.SetStateAction<boolean>>;
-  translatedLyrics: string[] | null;
-  isTranslatingLyrics: boolean;
-  lyricsTargetLang: string;
-  onChangeLyricsTargetLang: (lang: string) => void;
   widgetLyricsRef: React.RefObject<HTMLDivElement | null>;
   handleUserScroll: () => void;
   jumpToLyric: (time: number) => void;
@@ -42,16 +37,6 @@ interface FullscreenPlayerProps {
   formatTime: (sec: number) => string;
   t: (key: any) => string;
 }
-
-const LYRICS_LANG_OPTIONS = [
-  { code: 'auto', label: 'Auto' },
-  { code: 'id', label: 'Indonesia' },
-  { code: 'en', label: 'English' },
-  { code: 'ja', label: '日本語' },
-  { code: 'ko', label: '한국어' },
-  { code: 'es', label: 'Español' },
-  { code: 'fr', label: 'Français' },
-];
 
 export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
   isOpen,
@@ -71,12 +56,6 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
   updateAndSaveLyricsOffset,
   showRomanized,
   setShowRomanized,
-  showLyricTranslation,
-  setShowLyricTranslation,
-  translatedLyrics,
-  isTranslatingLyrics,
-  lyricsTargetLang,
-  onChangeLyricsTargetLang,
   widgetLyricsRef,
   handleUserScroll,
   jumpToLyric,
@@ -91,9 +70,71 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
   formatTime,
   t,
 }) => {
-  const [showLangMenu, setShowLangMenu] = useState(false);
+  const [shouldRender, setShouldRender] = useState(isOpen);
+  const [isClosing, setIsClosing] = useState(false);
+  const artContainerRef = useRef<HTMLDivElement | null>(null);
+  const tiltRafRef = useRef<number | null>(null);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (isOpen) {
+      setShouldRender(true);
+      setIsClosing(false);
+      return;
+    }
+    if (!shouldRender) return;
+    if (document.body.classList.contains('ram-no-animations')) {
+      setIsClosing(false);
+      setShouldRender(false);
+      return;
+    }
+    setIsClosing(true);
+    const timer = window.setTimeout(() => {
+      setShouldRender(false);
+      setIsClosing(false);
+    }, 340);
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (tiltRafRef.current !== null) cancelAnimationFrame(tiltRafRef.current);
+    };
+  }, []);
+
+  if (!shouldRender) return null;
+
+  const handleArtMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = artContainerRef.current;
+    if (!el || document.body.classList.contains('ram-no-animations') || document.body.classList.contains('ram-reduced-gpu')) {
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = (e.clientX - rect.left) / rect.width;   // 0..1
+    const ny = (e.clientY - rect.top) / rect.height;   // 0..1
+    const ry = ((nx - 0.5) * 9).toFixed(2);
+    const rx = ((0.5 - ny) * 9).toFixed(2);
+    const sx = (nx * 100).toFixed(1);
+    const sy = (ny * 100).toFixed(1);
+    if (tiltRafRef.current !== null) cancelAnimationFrame(tiltRafRef.current);
+    tiltRafRef.current = requestAnimationFrame(() => {
+      el.style.setProperty('--fs-rx', `${rx}deg`);
+      el.style.setProperty('--fs-ry', `${ry}deg`);
+      el.style.setProperty('--fs-sx', `${sx}%`);
+      el.style.setProperty('--fs-sy', `${sy}%`);
+      el.style.setProperty('--fs-sheen-opacity', '1');
+    });
+  };
+
+  const resetArtTilt = () => {
+    setShowWidgetOverlay(false);
+    const el = artContainerRef.current;
+    if (!el) return;
+    if (tiltRafRef.current !== null) cancelAnimationFrame(tiltRafRef.current);
+    el.style.setProperty('--fs-rx', '0deg');
+    el.style.setProperty('--fs-ry', '0deg');
+    el.style.setProperty('--fs-sheen-opacity', '0');
+  };
 
   const handleImgError = (e: React.SyntheticEvent<HTMLImageElement>) => {
     const target = e.currentTarget;
@@ -108,7 +149,7 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
   };
 
   return (
-    <div className="fullscreen-player">
+    <div className={`fullscreen-player ${isClosing ? 'is-closing' : ''}`}>
       <div className="fs-background">
         <img
           key={currentSong?.id || 'bg'}
@@ -140,76 +181,15 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
             >
               A/文
             </button>
-            <div style={{ position: 'relative' }}>
-              <button
-                onClick={() => setShowLyricTranslation(prev => !prev)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setShowLangMenu(prev => !prev);
-                }}
-                style={{
-                  background: showLyricTranslation ? 'rgba(255,255,255,0.2)' : 'transparent',
-                  border: '1px solid rgba(255,255,255,0.3)',
-                  color: 'white',
-                  fontSize: '12px', padding: '4px 10px', borderRadius: '8px', cursor: 'pointer', fontWeight: 600,
-                  backdropFilter: 'blur(10px)',
-                  display: 'inline-flex', alignItems: 'center', gap: '4px',
-                  transition: 'all 0.2s'
-                }}
-                title={`${isTranslatingLyrics ? t('translatingLyrics') : t('translateLyrics')} (Right-click: language)`}
-              >
-                <Languages size={14} /> {isTranslatingLyrics ? '...' : t('translateLyrics')}
-              </button>
-              {showLangMenu && (
-                <div
-                  onMouseLeave={() => setShowLangMenu(false)}
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 6px)',
-                    right: 0,
-                    minWidth: '140px',
-                    background: 'rgba(15, 23, 42, 0.94)',
-                    border: '1px solid rgba(255,255,255,0.18)',
-                    borderRadius: '10px',
-                    padding: '4px',
-                    backdropFilter: 'blur(14px)',
-                    boxShadow: '0 10px 28px rgba(0,0,0,0.55)',
-                    zIndex: 30,
-                  }}
-                >
-                  {LYRICS_LANG_OPTIONS.map(opt => {
-                    const active = (lyricsTargetLang || 'auto') === opt.code;
-                    return (
-                      <div
-                        key={opt.code}
-                        onClick={() => {
-                          onChangeLyricsTargetLang(opt.code);
-                          setShowLangMenu(false);
-                        }}
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: '6px',
-                          fontSize: '12px',
-                          color: active ? 'var(--accent-primary)' : 'white',
-                          fontWeight: active ? 700 : 500,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          background: active ? 'rgba(255,255,255,0.08)' : 'transparent',
-                        }}
-                      >
-                        <span>{opt.code === 'auto' ? (t('lyricsLangAuto') || 'Auto') : opt.label}</span>
-                        {active && <Check size={12} />}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
           </div>
 
-          <div className="fs-art-container" onMouseEnter={() => setShowWidgetOverlay(true)} onMouseLeave={() => setShowWidgetOverlay(false)}>
+          <div
+            ref={artContainerRef}
+            className={`fs-art-container ${isPlaying ? 'is-playing' : 'is-paused'}`}
+            onMouseEnter={() => setShowWidgetOverlay(true)}
+            onMouseMove={handleArtMouseMove}
+            onMouseLeave={resetArtTilt}
+          >
               <img
                 key={currentSong?.id || 'art'}
                 src={getHighResImage(currentSong?.cover || currentSong?.thumbnail)}
@@ -217,6 +197,7 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                 alt="art"
                 className="fs-art"
               />
+              <div className="fs-art-sheen" aria-hidden="true" />
 
               <div className={`fs-art-overlay ${showWidgetOverlay ? 'visible' : ''}`}>
                 <div className="fs-overlay-top">
@@ -224,7 +205,15 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                 </div>
 
                 <div className="fs-overlay-center">
-                  <div className="fs-giant-heart" onClick={() => currentSong && toggleLike(currentSong)}>
+                  <div
+                    className="fs-giant-heart dp-heart-btn"
+                    onClick={(e) => {
+                      if (!currentSong) return;
+                      const wasLiked = isLiked(currentSong.id);
+                      pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
+                      toggleLike(currentSong);
+                    }}
+                  >
                     <svg width="120" height="120" viewBox="0 0 24 24" fill={currentSong && isLiked(currentSong.id) ? '#ff6b9d' : 'none'} stroke={currentSong && isLiked(currentSong.id) ? '#ff6b9d' : 'currentColor'} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
                     </svg>
@@ -233,13 +222,48 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
 
                 <div className="fs-overlay-bottom">
                   <div className="fs-overlay-controls">
-                    <button onClick={toggleShuffle} style={{ color: isShuffled ? 'var(--accent-primary)' : 'white' }}><Shuffle size={20} /></button>
-                    <button onClick={handlePrev}><SkipBack size={24} fill="currentColor" /></button>
-                    <button className="fs-overlay-play" onClick={togglePlay}>
-                      {isPlaying ? <Pause size={28} fill="black" /> : <Play size={28} fill="black" style={{ marginLeft: '6px' }} />}
+                    <button
+                      className={`dp-deck-toggle ${isShuffled ? 'is-on' : ''}`}
+                      onClick={(e) => {
+                        pulseMotionClass(e.currentTarget, 'dp-shuffle-weave', 360);
+                        toggleShuffle();
+                      }}
+                      style={{ color: isShuffled ? 'var(--accent-primary)' : 'white' }}
+                    >
+                      <Shuffle size={20} />
                     </button>
-                    <button onClick={handleNext}><SkipForward size={24} fill="currentColor" /></button>
-                    <button onClick={toggleLoopMode} style={{ color: loopMode !== 'off' ? 'var(--accent-primary)' : 'white' }} title={loopMode === 'all' ? t('loopPlaylist') : loopMode === 'one' ? t('loopOne') : t('loopOff')}>{loopMode === 'one' ? <Repeat1 size={20} /> : <Repeat size={20} />}</button>
+                    <button
+                      onClick={(e) => {
+                        pulseMotionClass(e.currentTarget, 'dp-nudge-prev', 280);
+                        handlePrev();
+                      }}
+                    >
+                      <SkipBack size={24} fill="currentColor" />
+                    </button>
+                    <button className="fs-overlay-play" onClick={togglePlay}>
+                      <span key={isPlaying ? 'pause' : 'play'} className="dp-play-icon-morph">
+                        {isPlaying ? <Pause size={28} fill="black" /> : <Play size={28} fill="black" style={{ marginLeft: '5px' }} />}
+                      </span>
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        pulseMotionClass(e.currentTarget, 'dp-nudge-next', 280);
+                        handleNext();
+                      }}
+                    >
+                      <SkipForward size={24} fill="currentColor" />
+                    </button>
+                    <button
+                      className={`dp-deck-toggle ${loopMode !== 'off' ? 'is-on' : ''}`}
+                      onClick={(e) => {
+                        pulseMotionClass(e.currentTarget, loopMode === 'all' ? 'dp-loop-one-snap' : 'dp-loop-ratchet', 340);
+                        toggleLoopMode();
+                      }}
+                      style={{ color: loopMode !== 'off' ? 'var(--accent-primary)' : 'white' }}
+                      title={loopMode === 'all' ? t('loopPlaylist') : loopMode === 'one' ? t('loopOne') : t('loopOff')}
+                    >
+                      {loopMode === 'one' ? <Repeat1 size={20} /> : <Repeat size={20} />}
+                    </button>
                   </div>
 
                   <div className="fs-overlay-progress">
@@ -253,7 +277,7 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
               </div>
             </div>
 
-            <div className="fs-info">
+            <div key={currentSong?.id || 'fs-empty'} className="fs-info">
               <div className="fs-title" title={currentSong ? currentSong.title : ""}>{currentSong ? currentSong.title : "No Music Playing"}</div>
               <div className="fs-artist">{currentSong ? currentSong.artist : 'Select a song'}</div>
             </div>
@@ -276,7 +300,6 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                     </div>
                   );
                 }
-                const transLine = showLyricTranslation && translatedLyrics?.[idx];
                 const isRomanizedActive = Boolean(showRomanized && line.romanizedText);
                 const displayLineText = isRomanizedActive ? line.romanizedText! : line.text;
                 const activeWords = isRomanizedActive ? line.romanizedWords : line.words;
@@ -299,9 +322,6 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                         displayLineText
                       )}
                     </div>
-                    {transLine && (
-                      <div style={{ fontSize: '0.62em', opacity: 0.72, marginTop: '4px', fontWeight: 400 }}>{transLine}</div>
-                    )}
                   </div>
                 );
               })

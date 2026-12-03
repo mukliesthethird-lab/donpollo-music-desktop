@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Loader2, Heart, Mic2, Music, Search, X, Disc3, ArrowLeft, ChevronLeft, ChevronRight, ListPlus, FolderPlus, Check, Download } from 'lucide-react';
 import { getCleanThumbnail, getHighResImage, applyDragGhost } from '../utils/mediaHelpers';
 import { cleanBaseSongTitle } from '../utils/audioRanking';
+import { pulseMotionClass } from '../utils/actionMotion';
 
 interface ArtistAlbum {
   id: string;
@@ -323,7 +324,15 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
       )}
       <div className="song-duration">{song.duration ? formatTime(song.duration) : ''}</div>
       <div className="song-actions">
-        <button className={`action-btn ${isLiked(song.id) ? 'active' : ''}`} onClick={(e) => { e.stopPropagation(); toggleLike(song); }}>
+        <button
+          className={`action-btn dp-heart-btn ${isLiked(song.id) ? 'active' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            const wasLiked = isLiked(song.id);
+            pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
+            toggleLike(song);
+          }}
+        >
           <Heart size={16} fill={isLiked(song.id) ? 'currentColor' : 'none'} />
         </button>
       </div>
@@ -335,7 +344,7 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
       {artistSongs.length > 0 && (
         <div className="artist-hero-mosaic">
           <div className="mosaic-grid">
-            {artistSongs.slice(0, 30).map((song, i) => (
+            {Array.from({ length: 48 }, (_, i) => artistSongs[i % artistSongs.length]).map((song, i) => (
               <img key={i} src={(getCleanThumbnail(song.thumbnail) || getHighResImage(song.cover))} alt="" />
             ))}
           </div>
@@ -563,9 +572,17 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
             </div>
 
             {isAlbumTracksLoading ? (
-              <div className="loading-state">
-                <Loader2 size={42} className="spin-icon" />
-                <p>{t('loadingSongs')}</p>
+              <div className="dp-skeleton-track-list" aria-busy="true">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <div key={i} className="dp-skeleton-track-row" style={{ animationDelay: `${i * 45}ms` }}>
+                    <div className="dp-skeleton dp-skeleton-thumb" />
+                    <div className="dp-skeleton-lines">
+                      <div className="dp-skeleton dp-skeleton-line-lg" />
+                      <div className="dp-skeleton dp-skeleton-line-sm" />
+                    </div>
+                    <div className="dp-skeleton dp-skeleton-dur" />
+                  </div>
+                ))}
               </div>
             ) : displayedAlbumTracks.length > 0 ? (
               <div className="song-list-container">
@@ -742,9 +759,28 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
             )}
 
             {isArtistLoading ? (
-              <div className="loading-state">
-                <Loader2 size={48} className="spin-icon" />
-                <p>{t('loadingSongs')}</p>
+              <div className="dp-skeleton-artist-wrap" aria-busy="true">
+                <div className="dp-skeleton-album-row">
+                  {Array.from({ length: 5 }, (_, i) => (
+                    <div key={i} className="dp-skeleton-album-card" style={{ animationDelay: `${i * 55}ms` }}>
+                      <div className="dp-skeleton dp-skeleton-album-cover" />
+                      <div className="dp-skeleton dp-skeleton-line-lg" />
+                      <div className="dp-skeleton dp-skeleton-line-sm" />
+                    </div>
+                  ))}
+                </div>
+                <div className="dp-skeleton-track-list">
+                  {Array.from({ length: 7 }, (_, i) => (
+                    <div key={i} className="dp-skeleton-track-row" style={{ animationDelay: `${i * 45}ms` }}>
+                      <div className="dp-skeleton dp-skeleton-thumb" />
+                      <div className="dp-skeleton-lines">
+                        <div className="dp-skeleton dp-skeleton-line-lg" />
+                        <div className="dp-skeleton dp-skeleton-line-sm" />
+                      </div>
+                      <div className="dp-skeleton dp-skeleton-dur" />
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : displayedArtistSongs.length > 0 ? (
               <div className="song-list-container">

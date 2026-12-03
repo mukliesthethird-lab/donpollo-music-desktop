@@ -171,7 +171,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className="modal-overlay"
+      className="modal-overlay dp-cmd-overlay"
       onClick={onClose}
       style={{
         zIndex: 100000,
@@ -182,6 +182,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }}
     >
       <div
+        className="dp-cmd-dialog"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
         style={{

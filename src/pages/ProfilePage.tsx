@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   Loader2, UserCircle, X, Edit3, MessageSquare, MinusCircle,
-  PlusCircle, Clock, Trophy, Heart, ListMusic
+  PlusCircle, Clock, Trophy, Heart, ListMusic, Sparkles
 } from 'lucide-react';
 import type { DiscordUser, Page } from '../utils/mediaHelpers';
 
@@ -30,6 +30,8 @@ interface ProfilePageProps {
   setActivePage: (page: Page) => void;
   navigate?: (page: Page, opts?: any) => void;
   approvedLyricsCount?: number;
+  wrappedData?: any;
+  onOpenWrapped?: () => void;
   handleAvatarError: (e: any, userId?: string | null, username?: string) => void;
   startPlayingFromList: (list: any[], startIndex: number) => void;
   handleContextMenu: (e: React.MouseEvent, song: any) => void;
@@ -63,6 +65,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   setActivePage,
   navigate,
   approvedLyricsCount = 0,
+  wrappedData,
+  onOpenWrapped,
   handleAvatarError,
   startPlayingFromList,
   handleContextMenu,
@@ -296,14 +300,40 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             {!isPrivateStats && (
               <div className="profile-section">
                 <h2 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px' }}><Clock size={20} color="var(--accent-primary)" /> {t('listeningTime')}</h2>
-                <div style={{ background: 'rgba(255,255,255,0.02)', padding: '24px', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '20px', border: '1px solid rgba(255,255,255,0.05)' }}>
-                  <div style={{ fontSize: '32px', fontWeight: '800', color: 'var(--accent-primary)' }}>
-                    {Math.floor((profileData?.stats?.totalListenSeconds || 0) / 3600)}<span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>h</span> {Math.floor(((profileData?.stats?.totalListenSeconds || 0) % 3600) / 60)}<span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>m</span>
-                  </div>
-                  {listenerPercentile !== null && listenerPercentile <= 50 && (
-                    <div style={{ padding: '4px 10px', background: 'rgba(0,0,0,0.2)', border: 'none', borderRadius: '6px', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Trophy size={14} /> {t('topListener').replace('{percent}', listenerPercentile.toString())}
+                <div style={{ background: 'rgba(255,255,255,0.02)', padding: '24px', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: '32px', fontWeight: '800', color: 'var(--accent-primary)' }}>
+                      {Math.floor((profileData?.stats?.totalListenSeconds || 0) / 3600)}<span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>h</span> {Math.floor(((profileData?.stats?.totalListenSeconds || 0) % 3600) / 60)}<span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>m</span>
                     </div>
+                    {listenerPercentile !== null && listenerPercentile <= 50 && (
+                      <div style={{ padding: '4px 10px', background: 'rgba(0,0,0,0.2)', border: 'none', borderRadius: '6px', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Trophy size={14} /> {t('topListener').replace('{percent}', listenerPercentile.toString())}
+                      </div>
+                    )}
+                  </div>
+                  {isMe && wrappedData?.historyCount > 0 && onOpenWrapped && (
+                    <button
+                      onClick={onOpenWrapped}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '7px',
+                        padding: '8px 14px',
+                        borderRadius: '999px',
+                        background: 'rgba(255,255,255,0.07)',
+                        border: '1px solid rgba(255,255,255,0.14)',
+                        color: 'var(--text-primary)',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        transition: 'background 0.2s ease, transform 0.2s ease',
+                      }}
+                      onMouseOver={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.14)'; }}
+                      onMouseOut={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.07)'; }}
+                    >
+                      <Sparkles size={14} color="var(--accent-primary)" />
+                      {t('openWrappedBtn')}
+                    </button>
                   )}
                 </div>
               </div>

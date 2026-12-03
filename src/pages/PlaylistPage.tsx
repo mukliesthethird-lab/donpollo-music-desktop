@@ -7,6 +7,7 @@ import { getAudioBadge, formatTrackLikeSpotify, deduplicateTracks } from '../uti
 import { VIBE_CONFIGS, type VibeType } from '../utils/vibeRecommendation';
 import { getMixPlaylistCover, isMixPlaylist } from '../utils/spotifyMixCover';
 import { getCleanThumbnail, getHighResImage, applyDragGhost, type Playlist, type DiscordUser, type Page } from '../utils/mediaHelpers';
+import { pulseMotionClass } from '../utils/actionMotion';
 
 interface PlaylistPageProps {
   activePage: Page;
@@ -388,8 +389,14 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                           ...draggedGlobalSong,
                           addedBy: discordUser ? {
                             id: discordUser.id,
+                            name: discordUser.global_name || discordUser.username,
                             username: discordUser.global_name || discordUser.username,
-                            avatar: discordUser.avatar ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png` : null
+                            avatarUrl: discordUser.avatar
+                              ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.${String(discordUser.avatar).startsWith('a_') ? 'gif' : 'png'}`
+                              : getDefaultDiscordAvatar(discordUser.id, discordUser.username),
+                            avatar: discordUser.avatar
+                              ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.${String(discordUser.avatar).startsWith('a_') ? 'gif' : 'png'}`
+                              : null
                           } : null
                         };
                         newSongs.splice(i, 0, songWithAddedBy);
@@ -439,25 +446,30 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                       </>
                     );
                   })()}
-                  {song.addedBy && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: '16px', flexShrink: 0 }} title={`Added by ${song.addedBy.username}`}>
-                      {song.addedBy.avatar ? (
-                        <img src={song.addedBy.avatar || getDefaultDiscordAvatar(song.addedBy.id, song.addedBy.name)} alt="" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} onError={(e) => handleAvatarError(e, song.addedBy.id, song.addedBy.name)} />
+                  {song.addedBy && (song.addedBy.username || song.addedBy.name) && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: '16px', flexShrink: 0 }} title={`Added by ${song.addedBy.username || song.addedBy.name}`}>
+                      {(song.addedBy.avatar || song.addedBy.avatarUrl) ? (
+                        <img src={song.addedBy.avatar || song.addedBy.avatarUrl || getDefaultDiscordAvatar(song.addedBy.id, song.addedBy.username || song.addedBy.name)} alt="" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} onError={(e) => handleAvatarError(e, song.addedBy.id, song.addedBy.username || song.addedBy.name)} />
                       ) : (
                         <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'var(--bg-card-hover)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '9px', fontWeight: 'bold' }}>
-                          {song.addedBy.username?.charAt(0).toUpperCase()}
+                          {(song.addedBy.username || song.addedBy.name)?.charAt(0).toUpperCase()}
                         </div>
                       )}
                       <span style={{ fontSize: '11px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '80px' }}>
-                        {song.addedBy.username}
+                        {song.addedBy.username || song.addedBy.name}
                       </span>
                     </div>
                   )}
                   <div className="library-item-duration">{formatTime(song.duration)}</div>
                   <div style={{ display: 'flex', gap: '4px' }}>
                     <button
-                      className="library-item-action"
-                      onClick={(e) => { e.stopPropagation(); toggleLike(song); }}
+                      className="library-item-action dp-heart-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const wasLiked = isLiked(song);
+                        pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
+                        toggleLike(song);
+                      }}
                       style={{ color: isLiked(song) ? '#ff6b9d' : 'var(--text-secondary)' }}
                       title="Like"
                     >
