@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   DownloadCloud, Paintbrush, UserCircle, RefreshCw, LogOut, LogIn, Check,
   Globe, Volume2, RotateCcw, Settings, Headphones, Library, Trash2,
-  Zap, Radio, Timer, Cpu, ChevronDown, ChevronUp, Sparkles
+  Zap, Radio, Timer, Cpu, ChevronDown, ChevronUp, Sparkles, Snowflake
 } from 'lucide-react';
 import type { DiscordUser } from '../utils/mediaHelpers';
 import type { Language } from '../translations';
@@ -302,10 +302,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         {[
           { id: 'default', name: t('themeDefault'), desc: t('themeDefaultDesc') },
           { id: 'minimalist', name: t('themeMinimalist'), desc: t('themeMinimalistDesc') },
-          { id: 'vibrant', name: t('themeVibrant'), desc: t('themeVibrantDesc') }
+          { id: 'vibrant', name: t('themeVibrant'), desc: t('themeVibrantDesc') },
+          { id: 'xmas', name: t('themeXmas'), desc: t('themeXmasDesc'), isXmas: true }
         ].map(theme => (
           <button
             key={theme.id}
+            className={theme.isXmas ? 'theme-card-xmas' : undefined}
             onClick={() => {
               const newSettings = { ...settings, theme: theme.id };
               setSettings(newSettings);
@@ -318,7 +320,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               padding: '16px', borderRadius: '12px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer', transition: 'all 0.2s'
             }}
           >
-            <div style={{ fontWeight: 'bold', fontSize: '14px' }}>{theme.name}</div>
+            <div style={{ fontWeight: 'bold', fontSize: '14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              {theme.isXmas && <Snowflake size={15} color={settings.theme === theme.id ? '#fff6db' : '#bae6fd'} />}
+              {theme.name}
+            </div>
             <div style={{ fontSize: '11px', opacity: 0.8 }}>{theme.desc}</div>
           </button>
         ))}

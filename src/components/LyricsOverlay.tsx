@@ -135,8 +135,9 @@ export const LyricsOverlay: React.FC = () => {
   const api = (window as any).electronAPI;
 
   const textOutlineStyle: React.CSSProperties = {
-    textShadow:
-      '0 2px 10px rgba(0,0,0,0.95), 0 0 6px rgba(0,0,0,0.95), 1.5px 1.5px 0 rgba(0,0,0,0.9), -1.5px -1.5px 0 rgba(0,0,0,0.9), 1.5px -1.5px 0 rgba(0,0,0,0.9), -1.5px 1.5px 0 rgba(0,0,0,0.9)',
+    WebkitTextStroke: '1px rgba(0, 0, 0, 0.85)',
+    paintOrder: 'stroke fill',
+    textShadow: '0 2px 6px rgba(0, 0, 0, 0.9)',
   };
 
   return (

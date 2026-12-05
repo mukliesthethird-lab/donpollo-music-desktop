@@ -1178,3 +1178,821 @@
 .theme-vibrant [style*="background-color:var(--accent-primary)"] {
   color: #050b14 !important;
 }
+
+/* =========================================
+   3. THEME: XMAS (WINTER & CHRISTMAS EDITION)
+   Layout: Default Spotify-Islands Copy + Festive Winter Ornaments
+   ========================================= */
+
+.theme-xmas {
+  --bg-main: #07111a;
+  --bg-primary: #07111a;
+  --bg-secondary: #0d1b26;
+  --bg-sidebar: #0d1a24;
+  --bg-card: #132533;
+  --bg-card-hover: #1b3446;
+  --accent-primary: #d93848;
+  --accent-primary-rgb: 217, 56, 72;
+  --accent-hover: #ef4b5b;
+  --accent-text: #ffffff;
+  --text-primary: #f5f9fc;
+  --text-secondary: #b6cddf;
+  --text-muted: #7f9bb2;
+  --border-color: rgba(186, 230, 253, 0.14);
+
+  /* Festive Palette Tokens */
+  --xmas-crimson: #d93848;
+  --xmas-crimson-bright: #ff4d5e;
+  --xmas-gold: #f5c451;
+  --xmas-gold-soft: rgba(245, 196, 81, 0.24);
+  --xmas-pine: #1f7a53;
+  --xmas-pine-bright: #2ea36f;
+  --xmas-ice: #bae6fd;
+  --xmas-snow: #f0f9ff;
+}
+
+/* ── Root Alpine Midnight Background ── */
+.theme-xmas.app-layout {
+  background:
+    radial-gradient(ellipse 75% 45% at 18% 0%, rgba(56, 189, 248, 0.12) 0%, transparent 65%),
+    radial-gradient(ellipse 65% 40% at 82% 4%, rgba(217, 56, 72, 0.11) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 45% at 50% 100%, rgba(31, 122, 83, 0.12) 0%, transparent 70%),
+    linear-gradient(180deg, #07131e 0%, #060f18 55%, #07141d 100%) !important;
+  position: relative;
+}
+
+/* Give top fairy lights garland clean breathing room without shifting Default layout structure */
+.theme-xmas .app-top-section {
+  background-color: transparent !important;
+  padding-top: 18px !important;
+  position: relative;
+  z-index: 2;
+}
+
+/* ── Decorative Ornaments Layer ── */
+.xmas-decor-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 40;
+}
+
+.xmas-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 40;
+  contain: strict;
+}
+
+.xmas-garland-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  pointer-events: none;
+  z-index: 60;
+  contain: layout style paint;
+}
+
+.xmas-garland-svg {
+  width: 100%;
+  height: 36px;
+  display: block;
+}
+
+@keyframes xmasBulbTwinkle {
+  0%, 100% { opacity: 0.58; }
+  50% { opacity: 1; }
+}
+
+.xmas-fairy-bulb {
+  animation: xmasBulbTwinkle 3.2s ease-in-out infinite;
+}
+
+.xmas-winter-horizon {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 110px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.95;
+}
+
+.xmas-winter-horizon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── Main Area Watermark, Top-Left Jingle Bells & Top-Right Hanging Baubles ── */
+.xmas-main-snowflake-watermark {
+  position: absolute;
+  top: 64px;
+  right: 168px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.xmas-corner-left-bells {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0.94;
+  contain: layout style paint;
+}
+
+.xmas-corner-baubles {
+  position: absolute;
+  top: 42px;
+  right: 6px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0.94;
+  contain: layout style paint;
+}
+
+/* ── Panel Snow Caps & Sidebar Mini Christmas Tree Diorama ── */
+.xmas-panel-snow-trim {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  right: 0;
+  height: 16px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.xmas-panel-snow-trim svg {
+  width: 100%;
+  height: 16px;
+  display: block;
+}
+
+.xmas-sidebar-tree-diorama {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 196px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  opacity: 0.36;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.theme-xmas .library-header,
+.theme-xmas .library-pills,
+.theme-xmas .library-list-container {
+  position: relative;
+  z-index: 2;
+}
+
+@keyframes xmasTreeBulbGlow {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.xmas-tree-bulb {
+  animation: xmasTreeBulbGlow 2.4s ease-in-out infinite;
+}
+
+@keyframes xmasStarPulse {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+
+.xmas-star-pulse {
+  animation: xmasStarPulse 2.8s ease-in-out infinite;
+}
+
+/* ── Right Sidebar Hanging Stockings & Snow Trim ── */
+.xmas-right-sidebar-ornaments {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: 46px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.theme-xmas .right-sidebar .sidebar-header {
+  padding-top: 34px !important;
+}
+
+/* ── Home Greeting Wreath ── */
+.home-greeting-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-greeting-text-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.xmas-greeting-wreath {
+  flex-shrink: 0;
+}
+
+/* ── Sidebar Logo Santa Hat ── */
+.theme-xmas .nav-logo-container {
+  position: relative;
+  overflow: visible !important;
+}
+
+.nav-logo-img-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.theme-xmas .nav-logo-img {
+  border: 1.5px solid rgba(245, 196, 81, 0.65);
+  box-shadow: 0 0 12px rgba(217, 56, 72, 0.35);
+}
+
+.xmas-logo-santa-hat {
+  position: absolute;
+  top: -11px;
+  left: -3px;
+  transform: rotate(-14deg);
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* ── Frosted Winter Islands (Same Layout as Default) ── */
+.theme-xmas .nav-top-box,
+.theme-xmas .library-section,
+.theme-xmas .nav-bottom,
+.theme-xmas .friend-activity-section,
+.theme-xmas .right-sidebar {
+  position: relative;
+  background: linear-gradient(180deg, rgba(16, 33, 46, 0.94) 0%, rgba(11, 23, 33, 0.96) 100%) !important;
+  border: 1px solid rgba(186, 230, 253, 0.14) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(224, 242, 254, 0.24),
+    0 6px 24px rgba(0, 0, 0, 0.34) !important;
+}
+
+.theme-xmas .nav-top-box {
+  padding-top: 20px !important;
+}
+
+.theme-xmas .library-header {
+  padding-top: 16px !important;
+}
+
+.theme-xmas .main-area {
+  background:
+    radial-gradient(ellipse 70% 32% at 50% 0%, rgba(186, 230, 253, 0.08) 0%, transparent 72%),
+    radial-gradient(ellipse 40% 28% at 96% 6%, rgba(217, 56, 72, 0.09) 0%, transparent 70%),
+    linear-gradient(180deg, #0d1d29 0%, #091520 48%, #08121b 100%) !important;
+  border: 1px solid rgba(186, 230, 253, 0.14) !important;
+  box-shadow: inset 0 1.5px 0 rgba(224, 242, 254, 0.24) !important;
+}
+
+.theme-xmas .top-bar {
+  background: linear-gradient(180deg, rgba(11, 25, 36, 0.72) 0%, rgba(11, 25, 36, 0) 100%);
+  padding-left: 98px !important;
+  position: relative;
+  z-index: 12;
+}
+
+/* ── Navigation Items & Sidebar List ── */
+.theme-xmas .nav-item:hover {
+  background-color: rgba(186, 230, 253, 0.07);
+  color: #ffffff;
+}
+
+.theme-xmas .nav-item.active {
+  background: linear-gradient(90deg, rgba(217, 56, 72, 0.24) 0%, rgba(31, 122, 83, 0.14) 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(245, 196, 81, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.theme-xmas .nav-item.active svg {
+  color: var(--xmas-gold);
+  filter: drop-shadow(0 0 6px rgba(245, 196, 81, 0.45));
+}
+
+.theme-xmas .nav-item::before {
+  background: linear-gradient(180deg, #f5c451, #d93848) !important;
+}
+
+.theme-xmas .sidebar-list-item:hover {
+  background-color: rgba(186, 230, 253, 0.07) !important;
+}
+
+.theme-xmas .sidebar-list-item.active {
+  background: linear-gradient(90deg, rgba(217, 56, 72, 0.2) 0%, rgba(186, 230, 253, 0.06) 100%) !important;
+  border: 1px solid rgba(217, 56, 72, 0.32);
+}
+
+.theme-xmas .library-pill {
+  background: linear-gradient(135deg, rgba(31, 122, 83, 0.34), rgba(20, 56, 46, 0.48)) !important;
+  border: 1px solid rgba(46, 163, 111, 0.42) !important;
+  color: #d1fae5 !important;
+}
+
+/* ── Search Input & Nav Arrows ── */
+.theme-xmas .arrow-btn {
+  background-color: rgba(19, 37, 51, 0.85);
+  border: 1px solid rgba(186, 230, 253, 0.14);
+}
+
+.theme-xmas .arrow-btn:hover:not(:disabled) {
+  background-color: rgba(27, 52, 70, 0.95);
+  border-color: rgba(245, 196, 81, 0.4);
+  color: #fff6db;
+}
+
+.theme-xmas .search-input {
+  background-color: rgba(13, 27, 38, 0.88) !important;
+  border: 1px solid rgba(186, 230, 253, 0.18) !important;
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.08);
+}
+
+.theme-xmas .search-input:focus {
+  border-color: rgba(245, 196, 81, 0.65) !important;
+  box-shadow:
+    0 0 0 3px rgba(217, 56, 72, 0.2),
+    0 0 18px rgba(186, 230, 253, 0.12) !important;
+}
+
+/* ── Home Greeting & Mode Toggle ── */
+.theme-xmas .greeting-text {
+  background: linear-gradient(92deg, #ffffff 0%, #e0f2fe 54%, #f5c451 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.theme-xmas .greeting-date {
+  color: #9ec5df;
+}
+
+.theme-xmas .home-mode-toggle {
+  background: rgba(13, 27, 38, 0.85) !important;
+  border: 1px solid rgba(186, 230, 253, 0.16) !important;
+}
+
+.theme-xmas .home-mode-btn.active {
+  background: linear-gradient(135deg, #d93848 0%, #b52232 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 12px rgba(217, 56, 72, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* ── Floating Bottom Player Bar (Frosted Glass + Snow Cap + Candy-Cane Progress) ── */
+/* Disable heavy backdrop-filter blur over the animated snow canvas to eliminate 60fps blur repaints */
+.theme-xmas .bottom-player-bar {
+  background: linear-gradient(180deg, rgba(16, 33, 47, 0.96) 0%, rgba(10, 22, 33, 0.98) 100%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(186, 230, 253, 0.22) !important;
+  box-shadow:
+    0 10px 40px rgba(0, 0, 0, 0.65),
+    0 0 26px rgba(186, 230, 253, 0.08),
+    inset 0 1.5px 0 rgba(236, 248, 255, 0.32) !important;
+  overflow: visible !important;
+}
+
+.theme-xmas .bottom-player-bar::before {
+  background: linear-gradient(90deg, transparent, #bae6fd, #f5c451, #d93848, #f5c451, #bae6fd, transparent) !important;
+}
+
+.theme-xmas .bottom-player-bar.is-playing {
+  border-color: rgba(245, 196, 81, 0.34) !important;
+  box-shadow:
+    0 12px 44px rgba(0, 0, 0, 0.7),
+    0 0 28px rgba(217, 56, 72, 0.22),
+    inset 0 1.5px 0 rgba(245, 196, 81, 0.42) !important;
+}
+
+.xmas-player-ornaments {
+  position: absolute;
+  top: -8px;
+  left: 0;
+  right: 0;
+  height: 28px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.xmas-player-snow-left {
+  position: absolute;
+  top: 0;
+  left: 12px;
+}
+
+.xmas-player-snow-right {
+  position: absolute;
+  top: 0;
+  right: 12px;
+}
+
+.xmas-player-micro-lights {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  pointer-events: none;
+}
+
+.xmas-micro-dot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  animation: xmasTreeBulbGlow 2.4s ease-in-out infinite;
+}
+
+.xmas-micro-b {
+  animation-delay: 1.2s;
+}
+
+.xmas-cover-holly {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  pointer-events: none;
+  z-index: 4;
+  transform: rotate(16deg);
+}
+
+.theme-xmas .player-cover-wrap.is-playing .player-cover {
+  border-color: var(--xmas-gold) !important;
+  box-shadow: 0 0 16px rgba(245, 196, 81, 0.42), 0 0 6px rgba(217, 56, 72, 0.35) !important;
+}
+
+.theme-xmas .chat-play-btn {
+  background: linear-gradient(135deg, #e03e4e 0%, #b72233 100%) !important;
+  color: #ffffff !important;
+  border: 1.5px solid rgba(245, 196, 81, 0.55) !important;
+  box-shadow: 0 4px 16px rgba(217, 56, 72, 0.45) !important;
+}
+
+.theme-xmas .chat-play-btn:hover {
+  background: linear-gradient(135deg, #f24c5c 0%, #c92a3c 100%) !important;
+  box-shadow: 0 4px 20px rgba(245, 196, 81, 0.42), 0 4px 18px rgba(217, 56, 72, 0.55) !important;
+}
+
+/* Sleek Candy-Cane Progress Fill (static paint = zero per-frame main-thread repaint) */
+.theme-xmas .chat-progress-bar {
+  background: rgba(186, 230, 253, 0.14) !important;
+}
+
+.theme-xmas .chat-progress-fill {
+  background: repeating-linear-gradient(
+    -45deg,
+    #d93848 0px,
+    #d93848 6px,
+    #f8fafc 6px,
+    #f8fafc 11px
+  ) !important;
+  background-size: 28px 28px !important;
+  box-shadow: 0 0 10px rgba(217, 56, 72, 0.55) !important;
+}
+
+.theme-xmas .chat-progress-thumb {
+  background: #f5c451 !important;
+  border: 1.5px solid #ffffff !important;
+  box-shadow: 0 0 10px rgba(245, 196, 81, 0.9) !important;
+}
+
+/* ── Made For You, Daily Mix & Music Cards ── */
+.theme-xmas .mfy-shelf-container .mfy-header-icon,
+.theme-xmas .daily-shelf-container .daily-header-icon,
+.theme-xmas #recently-played-shelf .recent-header-icon svg {
+  color: var(--xmas-gold) !important;
+  filter: drop-shadow(0 0 6px rgba(245, 196, 81, 0.45)) !important;
+}
+
+.theme-xmas .mfy-mood-tab-btn {
+  background: rgba(19, 37, 51, 0.85) !important;
+  border: 1px solid rgba(186, 230, 253, 0.15) !important;
+  color: #b6cddf !important;
+}
+
+.theme-xmas .mfy-mood-tab-btn:hover {
+  background: rgba(27, 52, 70, 0.95) !important;
+  border-color: rgba(245, 196, 81, 0.4) !important;
+  color: #ffffff !important;
+}
+
+.theme-xmas .mfy-mood-tab-btn.active {
+  background: linear-gradient(135deg, #d93848 0%, #b42232 100%) !important;
+  border-color: rgba(245, 196, 81, 0.55) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(217, 56, 72, 0.4) !important;
+}
+
+.theme-xmas .mfy-spotlight-card,
+.theme-xmas .mfy-companion-card,
+.theme-xmas .daily-hero-card,
+.theme-xmas .daily-companion-card,
+.theme-xmas .music-card-v2,
+.theme-xmas .song-card,
+.theme-xmas .rec-card {
+  background: linear-gradient(180deg, rgba(20, 41, 57, 0.88) 0%, rgba(14, 29, 41, 0.94) 100%) !important;
+  border: 1px solid rgba(186, 230, 253, 0.13) !important;
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.15), 0 4px 16px rgba(0, 0, 0, 0.28) !important;
+}
+
+.theme-xmas .mfy-spotlight-card:hover,
+.theme-xmas .mfy-companion-card:hover,
+.theme-xmas .daily-hero-card:hover,
+.theme-xmas .daily-companion-card:hover,
+.theme-xmas .music-card-v2:hover,
+.theme-xmas .song-card:hover,
+.theme-xmas .rec-card:hover {
+  background: linear-gradient(180deg, rgba(26, 52, 71, 0.94) 0%, rgba(18, 37, 52, 0.98) 100%) !important;
+  border-color: rgba(245, 196, 81, 0.42) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(245, 196, 81, 0.32),
+    0 8px 24px rgba(0, 0, 0, 0.4),
+    0 0 18px rgba(217, 56, 72, 0.14) !important;
+}
+
+.theme-xmas .daily-hero-card.is-active,
+.theme-xmas .daily-companion-card.is-active,
+.theme-xmas .music-card-v2.music-card-v2-playing {
+  position: relative;
+  border-color: rgba(245, 196, 81, 0.65) !important;
+  box-shadow:
+    0 0 22px rgba(217, 56, 72, 0.28),
+    inset 0 1px 0 rgba(245, 196, 81, 0.5) !important;
+}
+
+.theme-xmas .music-card-v2.music-card-v2-playing::after {
+  content: '✦';
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: 12px;
+  color: #f5c451;
+  text-shadow: 0 0 8px rgba(245, 196, 81, 0.85);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.theme-xmas .daily-hero-card.is-active .daily-hero-title,
+.theme-xmas .daily-companion-card.is-active .daily-companion-title,
+.theme-xmas .music-card-v2-playing .card-v2-title,
+.theme-xmas .mfy-track-row.is-active .mfy-track-title {
+  color: var(--xmas-gold) !important;
+}
+
+.theme-xmas .mfy-btn-play-all,
+.theme-xmas .daily-btn-play,
+.theme-xmas .mfy-companion-play-btn,
+.theme-xmas .daily-companion-play-btn,
+.theme-xmas .card-v2-play-btn {
+  background: linear-gradient(135deg, #e03e4e 0%, #b82233 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(245, 196, 81, 0.5) !important;
+  box-shadow: 0 4px 14px rgba(217, 56, 72, 0.45) !important;
+}
+
+.theme-xmas .mfy-btn-play-all svg,
+.theme-xmas .daily-btn-play svg,
+.theme-xmas .mfy-companion-play-btn svg,
+.theme-xmas .daily-companion-play-btn svg,
+.theme-xmas .card-v2-play-btn svg {
+  color: #ffffff !important;
+  fill: #ffffff !important;
+}
+
+.theme-xmas .daily-playing-pill {
+  background: rgba(31, 122, 83, 0.28) !important;
+  border: 1px solid rgba(46, 163, 111, 0.5) !important;
+  color: #d1fae5 !important;
+}
+
+.theme-xmas .daily-playing-pill .eq-bar,
+.theme-xmas .daily-eq-mini .eq-bar,
+.theme-xmas .card-v2-eq .eq-bar {
+  background: linear-gradient(180deg, #f5c451, #d93848) !important;
+}
+
+/* ── Settings, Modals, Toasts, Buttons & Scrollbar ── */
+.theme-xmas .settings-section {
+  background: linear-gradient(180deg, rgba(16, 33, 46, 0.85) 0%, rgba(12, 24, 35, 0.92) 100%) !important;
+  border: 1px solid rgba(186, 230, 253, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.14);
+}
+
+.theme-xmas .modal,
+.theme-xmas .toast-popup,
+.theme-xmas .logout-dropdown,
+.theme-xmas .search-suggestions-dropdown {
+  background: rgba(12, 25, 36, 0.96) !important;
+  border: 1px solid rgba(186, 230, 253, 0.2) !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(224, 242, 254, 0.18) !important;
+}
+
+.theme-xmas .btn-primary {
+  background: linear-gradient(135deg, #d93848 0%, #b52232 100%) !important;
+  border: 1px solid rgba(245, 196, 81, 0.45) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(217, 56, 72, 0.35) !important;
+}
+
+.theme-xmas .btn-primary:hover {
+  background: linear-gradient(135deg, #ef4b5b 0%, #c7283a 100%) !important;
+  box-shadow: 0 6px 20px rgba(217, 56, 72, 0.5) !important;
+}
+
+.theme-xmas ::-webkit-scrollbar-thumb {
+  background: rgba(186, 230, 253, 0.22);
+  border-radius: 4px;
+}
+
+.theme-xmas ::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 196, 81, 0.45);
+}
+
+/* ── Special Seasonal Theme Card Highlight in SettingsPage ── */
+.theme-card-xmas {
+  position: relative;
+  overflow: hidden;
+}
+
+.theme-card-xmas::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #1f7a53, #f5c451, #d93848, #bae6fd);
+  opacity: 0.9;
+}
+
+/* ── Fullscreen Player XMAS Mode ── */
+.fullscreen-player.fs-theme-xmas .fs-content {
+  z-index: 3;
+}
+
+.xmas-fs-decor-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.xmas-fs-frost-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(186, 230, 253, 0.14) 0%, transparent 65%),
+    radial-gradient(ellipse 65% 45% at 50% 100%, rgba(11, 31, 44, 0.55) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(7, 19, 30, 0.38) 0%, rgba(7, 17, 26, 0.12) 45%, rgba(7, 17, 26, 0.42) 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.xmas-fs-decor-root .xmas-snow-canvas {
+  position: absolute;
+  z-index: 1;
+}
+
+.xmas-fs-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 38px;
+  pointer-events: none;
+  z-index: 4;
+  contain: layout style paint;
+}
+
+.xmas-fs-corner-left {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.94;
+}
+
+.xmas-fs-corner-right {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.94;
+}
+
+.xmas-fs-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 120px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.xmas-fs-horizon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.xmas-fs-art-ornaments {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 34px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.fullscreen-player.fs-theme-xmas .fs-art-container {
+  border: 1.5px solid rgba(224, 242, 254, 0.28);
+}
+
+.fullscreen-player.fs-theme-xmas .fs-art-container.is-playing {
+  border-color: rgba(245, 196, 81, 0.45);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.65),
+    0 0 36px rgba(217, 56, 72, 0.28),
+    0 0 18px rgba(245, 196, 81, 0.2);
+}
+
+.fullscreen-player.fs-theme-xmas .fs-overlay-play {
+  background: linear-gradient(135deg, #e03e4e 0%, #b72233 100%) !important;
+  color: #ffffff !important;
+  border: 1.5px solid rgba(245, 196, 81, 0.65) !important;
+  box-shadow: 0 6px 22px rgba(217, 56, 72, 0.5) !important;
+}
+
+.fullscreen-player.fs-theme-xmas .fs-overlay-play svg {
+  fill: #ffffff !important;
+  color: #ffffff !important;
+}
+
+.fullscreen-player.fs-theme-xmas .fs-overlay-progress-fill {
+  background: repeating-linear-gradient(
+    -45deg,
+    #d93848 0px,
+    #d93848 6px,
+    #f8fafc 6px,
+    #f8fafc 11px
+  ) !important;
+  box-shadow: 0 0 10px rgba(217, 56, 72, 0.55);
+}
+
+.fullscreen-player.fs-theme-xmas .fs-title {
+  text-shadow: 0 2px 14px rgba(186, 230, 253, 0.25);
+}
+
+.fullscreen-player.fs-theme-xmas .fs-lyric-line.active {
+  text-shadow: 0 0 18px rgba(224, 242, 254, 0.38);
+}
+
+/* ── Performance Mode Compatibility ── */
+body.ram-no-animations .xmas-fairy-bulb,
+body.ram-no-animations .xmas-sway-slow,
+body.ram-no-animations .xmas-sway-alt,
+body.ram-no-animations .xmas-tree-bulb,
+body.ram-no-animations .xmas-star-pulse,
+body.ram-no-animations .xmas-micro-dot,
+body.ram-no-animations .xmas-main-snowflake-watermark,
+body.ram-no-animations .theme-xmas .chat-progress-fill {
+  animation: none !important;
+}
+
+body.ram-reduced-gpu .xmas-fairy-bulb {
+  filter: none !important;
+}
+
+body.ram-reduced-gpu .theme-xmas .bottom-player-bar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

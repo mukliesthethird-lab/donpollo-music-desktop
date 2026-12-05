@@ -109,6 +109,7 @@ export const SoundMap: React.FC<SoundMapProps> = ({
   const getMapColors = () => {
     if (theme === 'minimalist') return { default: '#262629', hover: '#3f3f46', pressed: 'var(--accent-primary)', stroke: '#141416' };
     if (theme === 'vibrant') return { default: 'rgba(255,255,255,0.2)', hover: 'rgba(255,255,255,0.4)', pressed: 'var(--accent-primary)', stroke: 'transparent' };
+    if (theme === 'xmas') return { default: '#173042', hover: '#d93848', pressed: '#f5c451', stroke: '#0a1824' };
     return { default: '#1e293b', hover: 'var(--accent-primary)', pressed: '#4db8ff', stroke: '#0f172a' };
   };
 

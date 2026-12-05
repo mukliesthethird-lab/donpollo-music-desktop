@@ -9529,9 +9529,9 @@ body {
 /* =========================================
    OPT-IN RAM SAVER MODES (Inactive in Normal mode)
    ========================================= */
-body.ram-pause-hidden.app-hidden *,
-body.ram-pause-hidden.app-hidden *::before,
-body.ram-pause-hidden.app-hidden *::after {
+body.app-hidden *,
+body.app-hidden *::before,
+body.app-hidden *::after {
   animation-play-state: paused !important;
 }
 

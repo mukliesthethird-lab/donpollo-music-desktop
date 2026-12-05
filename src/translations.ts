@@ -223,6 +223,8 @@ type TranslationKeys = {
   themeMinimalistDesc: string;
   themeVibrant: string;
   themeVibrantDesc: string;
+  themeXmas: string;
+  themeXmasDesc: string;
   dynamicBackground: string;
   dynamicBackgroundDesc: string;
   accentColor: string;
@@ -1033,6 +1035,8 @@ const translations: Record<Language, TranslationKeys> = {
     themeMinimalistDesc: 'Bersih & Kompak',
     themeVibrant: 'Vibrant',
     themeVibrantDesc: 'Warna cerah & gaya kaca bawah',
+    themeXmas: 'XMAS',
+    themeXmasDesc: 'Nuansa Natal & Salju Musim Dingin',
     dynamicBackground: 'Latar Belakang Dinamis',
     dynamicBackgroundDesc: 'Latar beradaptasi dengan warna dominan dari sampul album',
     accentColor: 'Warna Aksen',
@@ -1842,6 +1846,8 @@ const translations: Record<Language, TranslationKeys> = {
     themeMinimalistDesc: 'Clean & Compact',
     themeVibrant: 'Vibrant',
     themeVibrantDesc: 'Bright colors & bottom glass style',
+    themeXmas: 'XMAS',
+    themeXmasDesc: 'Winter Snow & Christmas Ornaments',
     dynamicBackground: 'Dynamic Background',
     dynamicBackgroundDesc: 'Background adapts to the dominant color of the album cover',
     accentColor: 'Accent Color',
@@ -2651,6 +2657,8 @@ const translations: Record<Language, TranslationKeys> = {
     themeMinimalistDesc: 'クリーン＆コンパクト',
     themeVibrant: 'Vibrant',
     themeVibrantDesc: '明るい色とボトムグラススタイル',
+    themeXmas: 'XMAS',
+    themeXmasDesc: 'クリスマス＆ウィンター装飾',
     dynamicBackground: 'ダイナミックバックグラウンド',
     dynamicBackgroundDesc: '背景がアルバムカバーの主な色に自動調整されます',
     accentColor: 'アクセントカラー',
@@ -3461,6 +3469,8 @@ const translations: Record<Language, TranslationKeys> = {
     themeMinimalistDesc: '깔끔 & 컴팩트',
     themeVibrant: 'Vibrant',
     themeVibrantDesc: '밝은 색상과 하단 유리 스타일',
+    themeXmas: 'XMAS',
+    themeXmasDesc: '크리스마스 & 겨울 눈 장식',
     dynamicBackground: '동적 배경',
     dynamicBackgroundDesc: '배경이 앨범 커버의 주요 색상에 맞춰 조정됩니다',
     accentColor: '포인트 색상',

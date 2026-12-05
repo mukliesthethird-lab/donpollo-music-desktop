@@ -15,6 +15,7 @@ import {
   Play,
 } from 'lucide-react';
 import { KaraokeLine } from './KaraokeLine';
+import { XmasRightSidebarOrnaments } from './XmasDecorations';
 import { getCleanThumbnail, getHighResImage, applyDragGhost, type DiscordUser } from '../utils/mediaHelpers';
 
 interface RightSidebarProps {
@@ -144,6 +145,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
       backgroundPosition: 'center',
       position: settings.theme === 'minimalist' ? 'fixed' : 'relative'
     } : undefined}>
+      {settings.theme === 'xmas' && isRightSidebarOpen && <XmasRightSidebarOrnaments />}
       {settings.theme === 'minimalist' && (
         <div className="xbox-widget-header" onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)} style={{ position: 'relative', zIndex: 1, borderBottom: isRightSidebarOpen ? '1px solid rgba(255,255,255,0.05)' : 'none' }}>
           <div className="xbox-widget-header-info">

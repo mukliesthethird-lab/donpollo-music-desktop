@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { getHighResImage, getCleanThumbnail } from '../utils/mediaHelpers';
 
 interface UseMediaSessionParams {
@@ -30,6 +30,14 @@ export function useMediaSession({
   isGuestRef,
   onHostSeekRef,
 }: UseMediaSessionParams) {
+  const lastPositionSyncRef = useRef<{ at: number; pos: number; dur: number; playing: boolean }>({
+    at: 0,
+    pos: -1,
+    dur: 0,
+    playing: false,
+  });
+
+  // Update MediaMetadata only when track metadata changes
   useEffect(() => {
     if (!('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
@@ -52,19 +60,38 @@ export function useMediaSession({
         ] : []
       });
     } catch {}
+  }, [currentSong?.id, currentSong?.title, currentSong?.artist, currentSong?.album, currentSong?.cover, currentSong?.thumbnail, currentSong?.isPodcast]);
 
-    ms.playbackState = isPlaying ? 'playing' : 'paused';
+  // Update playbackState separately when play/pause changes
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    ms.playbackState = !currentSong ? 'none' : isPlaying ? 'playing' : 'paused';
+  }, [Boolean(currentSong), isPlaying]);
 
+  // Throttle setPositionState to ~1s during normal playback (immediate on seek or duration/playState change)
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !currentSong) return;
+    const ms = navigator.mediaSession;
+    if (typeof ms.setPositionState !== 'function' || duration <= 0 || !Number.isFinite(duration)) return;
+
+    const clampedPos = Math.min(Math.max(0, progress), duration);
+    const now = performance.now();
+    const prev = lastPositionSyncRef.current;
+    const expectedPos = prev.playing ? prev.pos + (now - prev.at) / 1000 : prev.pos;
+    const jumped = Math.abs(clampedPos - expectedPos) > 1.2 || prev.dur !== duration || prev.playing !== isPlaying;
+
+    if (!jumped && now - prev.at < 1000) return;
+
+    lastPositionSyncRef.current = { at: now, pos: clampedPos, dur: duration, playing: isPlaying };
     try {
-      if (typeof ms.setPositionState === 'function' && duration > 0 && Number.isFinite(duration)) {
-        ms.setPositionState({
-          duration,
-          playbackRate: currentSong.isPodcast ? podcastSpeed : 1,
-          position: Math.min(Math.max(0, progress), duration)
-        });
-      }
+      ms.setPositionState({
+        duration,
+        playbackRate: currentSong.isPodcast ? podcastSpeed : 1,
+        position: clampedPos
+      });
     } catch {}
-  }, [currentSong, isPlaying, progress, duration, podcastSpeed]);
+  }, [currentSong?.id, currentSong?.isPodcast, isPlaying, progress, duration, podcastSpeed]);
 
   useEffect(() => {
     if (!('mediaSession' in navigator)) return;

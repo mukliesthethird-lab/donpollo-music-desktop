@@ -4,6 +4,7 @@ import { getCleanThumbnail, getHighResImage } from '../utils/mediaHelpers';
 import { KaraokeLine } from './KaraokeLine';
 import type { LyricWord } from '../utils/karaokeLyrics';
 import { pulseMotionClass } from '../utils/actionMotion';
+import { XmasFullscreenDecorations, XmasFullscreenArtOrnaments } from './XmasDecorations';
 
 interface FullscreenPlayerProps {
   isOpen: boolean;
@@ -35,6 +36,9 @@ interface FullscreenPlayerProps {
   toggleLoopMode: () => void;
   handleSeek: (e: React.MouseEvent<HTMLDivElement>) => void;
   formatTime: (sec: number) => string;
+  theme?: string;
+  disableAnimations?: boolean;
+  reducedGpu?: boolean;
   t: (key: any) => string;
 }
 
@@ -68,6 +72,9 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
   toggleLoopMode,
   handleSeek,
   formatTime,
+  theme,
+  disableAnimations,
+  reducedGpu,
   t,
 }) => {
   const [shouldRender, setShouldRender] = useState(isOpen);
@@ -148,8 +155,10 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
     }
   };
 
+  const isXmas = theme === 'xmas';
+
   return (
-    <div className={`fullscreen-player ${isClosing ? 'is-closing' : ''}`}>
+    <div className={`fullscreen-player ${isClosing ? 'is-closing' : ''} ${isXmas ? 'fs-theme-xmas' : ''}`}>
       <div className="fs-background">
         <img
           key={currentSong?.id || 'bg'}
@@ -158,6 +167,13 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
           alt="bg"
         />
       </div>
+
+      {isXmas && (
+        <XmasFullscreenDecorations
+          disableAnimations={disableAnimations}
+          reducedGpu={reducedGpu}
+        />
+      )}
 
       <div className="fs-content">
         <div className="fs-left">
@@ -198,6 +214,7 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                 className="fs-art"
               />
               <div className="fs-art-sheen" aria-hidden="true" />
+              {isXmas && <XmasFullscreenArtOrnaments />}
 
               <div className={`fs-art-overlay ${showWidgetOverlay ? 'visible' : ''}`}>
                 <div className="fs-overlay-top">

@@ -2162,6 +2162,11 @@ function downloadToCache(songData: any, urlStr: string, sender: any, isTemp: boo
       if (response.statusCode === 200) {
         const totalBytes = parseInt(response.headers['content-length'] || '0', 10);
         let downloadedBytes = 0;
+        let downloadAborted = false;
+
+        const cleanupTemp = () => {
+          if (fs.existsSync(tempPath)) fs.unlink(tempPath, () => { });
+        };
 
         const fileStream = fs.createWriteStream(tempPath);
         response.on('data', (chunk) => {
@@ -2171,14 +2176,33 @@ function downloadToCache(songData: any, urlStr: string, sender: any, isTemp: boo
             sender.send('download-cache-progress', { songId, progress, songData });
           }
         });
+        response.on('aborted', () => {
+          downloadAborted = true;
+          fileStream.destroy();
+          cleanupTemp();
+        });
+        response.on('error', () => {
+          downloadAborted = true;
+          fileStream.destroy();
+          cleanupTemp();
+        });
         response.pipe(fileStream);
 
         fileStream.on('finish', () => {
           fileStream.close(async () => {
             try {
+              if (downloadAborted || !response.complete) {
+                cleanupTemp();
+                return;
+              }
               const tmpStat = await fs.promises.stat(tempPath).catch(() => null);
-              if (!tmpStat || tmpStat.size < 10240) {
-                if (fs.existsSync(tempPath)) fs.unlink(tempPath, () => { });
+              if (!tmpStat || tmpStat.size < 16384) {
+                cleanupTemp();
+                return;
+              }
+              if (totalBytes > 0 && (downloadedBytes !== totalBytes || tmpStat.size !== totalBytes)) {
+                console.warn(`[CACHE INCOMPLETE] ${songId}: ${tmpStat.size}/${totalBytes} bytes, discarding.`);
+                cleanupTemp();
                 return;
               }
               await fs.promises.rename(tempPath, filePath);
@@ -2197,13 +2221,14 @@ function downloadToCache(songData: any, urlStr: string, sender: any, isTemp: boo
               enforceCacheLimit();
               if (sender) sender.send('download-cache-complete', savedSong);
             } catch (e) {
-              if (fs.existsSync(tempPath)) fs.unlink(tempPath, () => { });
+              cleanupTemp();
             }
           });
         });
 
         fileStream.on('error', () => {
-          if (fs.existsSync(tempPath)) fs.unlink(tempPath, () => { });
+          downloadAborted = true;
+          cleanupTemp();
         });
       } else {
         // Non-200 status: consume response data to free memory and clean temp
@@ -2216,8 +2241,8 @@ function downloadToCache(songData: any, urlStr: string, sender: any, isTemp: boo
       if (fs.existsSync(tempPath)) fs.unlink(tempPath, () => { });
     });
 
-    // 35s timeout safety against hanging connections
-    req.setTimeout(35000, () => {
+    // 60s inactivity timeout safety against hanging connections
+    req.setTimeout(60000, () => {
       req.destroy();
       if (fs.existsSync(tempPath)) fs.unlink(tempPath, () => { });
     });

@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { AudioVisualizer } from './AudioVisualizer';
+import { XmasPlayerOrnaments, XmasCoverHolly } from './XmasDecorations';
 import { getCleanThumbnail, getHighResImage } from '../utils/mediaHelpers';
 import { pulseMotionClass, pulseMotionTarget } from '../utils/actionMotion';
 
@@ -141,6 +142,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
 
   return (
     <div className={`bottom-player-bar ${isPlaying && currentSong ? 'is-playing' : ''}`}>
+      {settings.theme === 'xmas' && <XmasPlayerOrnaments />}
       <div className="player-left">
         {currentSong ? (
           <>
@@ -159,6 +161,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
                   transition: 'border-color 0.35s ease, box-shadow 0.45s ease'
                 }}
               />
+              {settings.theme === 'xmas' && <XmasCoverHolly />}
             </div>
             <div key={`info-${currentSong.id}`} className={`player-info ${trackSlideClass}`}>
               <div

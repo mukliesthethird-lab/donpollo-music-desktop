@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Home, Library, Plus, Mic2, Settings, Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, ListMusic, UserCircle, ChevronRight, Search, AlertCircle, Maximize2, X, ChevronLeft, Music, Trash2, Heart, LogOut, Check, FolderPlus, Download, DownloadCloud, WifiOff, CheckCircle2, Paintbrush, Map as MapIcon, FileText, Film, Keyboard, MessageSquare } from 'lucide-react';
+import { Home, Library, Plus, Mic2, Settings, Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, ListMusic, UserCircle, ChevronRight, Search, AlertCircle, Maximize2, X, ChevronLeft, Music, Trash2, Heart, LogOut, Check, FolderPlus, Download, DownloadCloud, WifiOff, CheckCircle2, Paintbrush, Map as MapIcon, FileText, Film, Keyboard, MessageSquare, Snowflake } from 'lucide-react';
 import './index.css';
 import './themes.css';
 import { createTranslator } from './translations';
@@ -16,6 +16,7 @@ import { BottomPlayerBar } from './components/BottomPlayerBar';
 import { RightSidebar } from './components/RightSidebar';
 import { AppModals } from './components/AppModals';
 import { FriendActivityPanel } from './components/FriendActivityPanel';
+import { XmasDecorations, XmasLogoSantaHat, XmasMainCornerOrnaments, XmasPanelSnowTrim, XmasSidebarTree } from './components/XmasDecorations';
 import { LibraryPage } from './pages/LibraryPage';
 import { DownloadsPage } from './pages/DownloadsPage';
 import { ArtistPage } from './pages/ArtistPage';
@@ -2432,11 +2433,6 @@ function App() {
     document.body.classList.toggle('ram-pause-hidden', perf.pauseWhenHidden);
     document.body.classList.toggle('ram-no-animations', perf.disableAnimations);
 
-    if (!perf.pauseWhenHidden) {
-      document.body.classList.remove('app-hidden');
-      return;
-    }
-
     const syncVisibility = () => {
       document.body.classList.toggle('app-hidden', document.hidden);
     };
@@ -2479,20 +2475,38 @@ function App() {
     }
   };
 
-  //   // --- Listen time tracker
+  //   // --- Listen time tracker (batched to avoid 1Hz full-App re-renders)
+  const listenSecondsRef = useRef(totalListenSeconds);
+  useEffect(() => {
+    listenSecondsRef.current = totalListenSeconds;
+  }, [totalListenSeconds]);
+
   useEffect(() => {
     if (!isPlaying) return;
-    const interval = setInterval(() => {
-      setTotalListenSeconds(prev => {
-        const next = prev + 1;
-        const user = JSON.parse(localStorage.getItem('donpollo_user') || 'null');
-        const suffix = user ? `_${user.id}` : '';
+    let lastTick = Date.now();
+    const suffix = discordUser?.id ? `_${discordUser.id}` : '';
+
+    const flushListenTime = () => {
+      const now = Date.now();
+      const elapsedSec = Math.floor((now - lastTick) / 1000);
+      if (elapsedSec <= 0) return;
+      lastTick += elapsedSec * 1000;
+      const next = listenSecondsRef.current + elapsedSec;
+      listenSecondsRef.current = next;
+      setTotalListenSeconds(next);
+      try {
         localStorage.setItem(`donpollo_listen_seconds${suffix}`, String(next));
-        return next;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isPlaying]);
+      } catch { }
+    };
+
+    const interval = setInterval(flushListenTime, 10000);
+    window.addEventListener('beforeunload', flushListenTime);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('beforeunload', flushListenTime);
+      flushListenTime();
+    };
+  }, [isPlaying, discordUser?.id]);
 
   // ─── Recommendations ─────────────────────────────────────────
   const lastRecQueryRef = useRef<string>('');
@@ -2671,17 +2685,25 @@ function App() {
       flushPlayTracking(true);
       handleNextRef.current(true);
     };
-    const handleError = () => {
+    const handleError = async () => {
       if (audioRef.current !== audio) return;
       // Jangan tabrakan dengan recovery awal di play().catch() untuk sesi pemutaran yang sama
       if (initialPlayHandlingRef.current === playSessionIdRef.current) return;
       if (audio.error && currentSongRef.current && executePlayRef.current) {
-        const songId = currentSongRef.current.id;
+        const song = currentSongRef.current;
+        const songId = song.id;
+        const wasLocalCache = (audio.currentSrc || audio.src || '').startsWith('donpollo-cache://');
+        if (wasLocalCache && songId && (window as any).electronAPI?.deleteDownloadedSong) {
+          console.warn('Corrupt local cache detected, removing:', songId);
+          try {
+            await (window as any).electronAPI.deleteDownloadedSong(songId);
+          } catch { }
+        }
         const attempts = recoveryAttemptsRef.current[songId] || 0;
         if (attempts < 1) {
           recoveryAttemptsRef.current[songId] = attempts + 1;
           console.warn("Audio error, attempting auto-recovery...", audio.error);
-          executePlayRef.current(currentSongRef.current, audio.currentTime);
+          executePlayRef.current(song, audio.currentTime);
         } else {
           console.error("Auto-recovery failed. Skipping to next song.");
           setIsPlaying(false);
@@ -2870,27 +2892,31 @@ function App() {
     };
   }, []);
 
-  // ─── Lyrics Auto-Scroll ──────────────────────────────────────
-  useEffect(() => {
-    if (!isUserScrolling && lyricsData) {
-      const activeIndex = lyricsData.findIndex((line, i) => {
-        const nextTime = i < lyricsData.length - 1 ? lyricsData[i + 1].time : duration;
-        return (progress - lyricsOffset) >= line.time && (progress - lyricsOffset) < nextTime;
-      });
-      if (activeIndex !== -1) {
-        if (rightSidebarMode === 'lyrics' && sidebarLyricsRef.current) {
-          const c = sidebarLyricsRef.current;
-          const el = c.querySelector(`[data-lyric-idx="${activeIndex}"]`) as HTMLElement;
-          if (el) c.scrollTo({ top: el.offsetTop - c.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
-        }
-        if (isWidgetMode && widgetLyricsRef.current) {
-          const c = widgetLyricsRef.current;
-          const el = c.querySelector(`[data-lyric-idx="${activeIndex}"]`) as HTMLElement;
-          if (el) c.scrollTo({ top: el.offsetTop - c.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
-        }
-      }
+  // ─── Lyrics Auto-Scroll (runs only when active line changes) ────
+  const activeAutoScrollLyricIdx = useMemo(() => {
+    if (isUserScrolling || !lyricsData || (rightSidebarMode !== 'lyrics' && !isWidgetMode)) {
+      return -1;
     }
+    const effectiveProgress = progress - lyricsOffset;
+    return lyricsData.findIndex((line, i) => {
+      const nextTime = i < lyricsData.length - 1 ? lyricsData[i + 1].time : duration;
+      return effectiveProgress >= line.time && effectiveProgress < nextTime;
+    });
   }, [progress, lyricsData, duration, rightSidebarMode, lyricsOffset, isWidgetMode, isUserScrolling]);
+
+  useEffect(() => {
+    if (activeAutoScrollLyricIdx === -1 || isUserScrolling || !lyricsData) return;
+    if (rightSidebarMode === 'lyrics' && sidebarLyricsRef.current) {
+      const c = sidebarLyricsRef.current;
+      const el = c.querySelector(`[data-lyric-idx="${activeAutoScrollLyricIdx}"]`) as HTMLElement;
+      if (el) c.scrollTo({ top: el.offsetTop - c.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
+    }
+    if (isWidgetMode && widgetLyricsRef.current) {
+      const c = widgetLyricsRef.current;
+      const el = c.querySelector(`[data-lyric-idx="${activeAutoScrollLyricIdx}"]`) as HTMLElement;
+      if (el) c.scrollTo({ top: el.offsetTop - c.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
+    }
+  }, [activeAutoScrollLyricIdx, lyricsData, rightSidebarMode, isWidgetMode, isUserScrolling]);
 
   // ─── Helpers ─────────────────────────────────────────────────
   const showToast = (msg: string, iconType: 'success' | 'error' | 'music' | 'playlist' | 'user' = 'success') => {
@@ -3548,7 +3574,7 @@ function App() {
     return result;
   };
 
-  const fetchLyrics = async (title: string, artist: string, songDuration = 0) => {
+  const fetchLyrics = async (title: string, artist: string, songDuration = 0, songId = '') => {
     const reqId = ++lyricsRequestIdRef.current;
     setPlainLyrics(t('lyricsSearching'));
     setLyricsData(null);
@@ -3571,7 +3597,7 @@ function App() {
       if (!cleanTitle) cleanTitle = title.replace(/['"“”‘’]/g, '').trim();
 
       // 1. Check Community MySQL word-synced lyrics FIRST (so songs without LRCLIB base lyrics still load!)
-      const songIdForSync = currentSongRef.current?.id || '';
+      const songIdForSync = songId || currentSongRef.current?.id || '';
       let prefetchedYrc: string | null = null;
       try {
         const wordRes = await fetch(
@@ -3659,7 +3685,7 @@ function App() {
 
         let bestMatch = scoredMatches[0];
 
-        const savedUserOffset = getSavedLyricsOffset(currentSongRef.current?.id);
+        const savedUserOffset = getSavedLyricsOffset(songIdForSync);
         if (savedUserOffset !== null) {
           setLyricsOffset(savedUserOffset);
         } else if (songDuration > 0 && bestMatch.duration) {
@@ -3767,6 +3793,7 @@ function App() {
         cleanSong.audioUrl = song.audioUrl;
         cleanSong.id = song.id || song.audioUrl;
 
+        currentSongRef.current = cleanSong;
         setCurrentSong(cleanSong);
         addToHistory(cleanSong);
         setDuration(cleanSong.duration || song.duration || 0);
@@ -3885,6 +3912,7 @@ function App() {
 
       // 1. Update UI langsung agar terasa lebih cepat
       const cleanSong = formatTrackLikeSpotify(song);
+      currentSongRef.current = cleanSong;
       setCurrentSong(cleanSong);
       addToHistory(cleanSong);
 
@@ -3896,7 +3924,7 @@ function App() {
       }
 
       // 2. Fetch lyrics berjalan di background
-      fetchLyrics(cleanSong.title, cleanSong.artist, cleanSong.duration || song.duration || 0);
+      fetchLyrics(cleanSong.title, cleanSong.artist, cleanSong.duration || song.duration || 0, cleanSong.id || song.id || '');
 
       // 3. Stream audio
       ensureAudioType(!!song.isPodcast);
@@ -6157,6 +6185,7 @@ function App() {
 
   const renderHomePage = () => (
     <HomePage
+      theme={settings.theme || 'default'}
       searchResults={searchResults}
       getGreeting={getGreeting}
       language={language}
@@ -6269,6 +6298,12 @@ function App() {
 
   return (
     <div className={`app-layout theme-${settings.theme || 'default'}`} style={{ '--glass-bg': `url(${glassBgUrl})` } as any}>
+      {settings.theme === 'xmas' && !isWidgetMode && (
+        <XmasDecorations
+          disableAnimations={Boolean(settings?.performance?.disableAnimations)}
+          reducedGpu={Boolean(settings?.performance?.reducedGpuEffects)}
+        />
+      )}
       <AppModals
         t={t}
         toastData={toastData}
@@ -6359,8 +6394,12 @@ function App() {
         {/* LEFT SIDEBAR */}
         <div className="nav-sidebar">
           <div className="nav-top-box">
+            {settings.theme === 'xmas' && <XmasPanelSnowTrim />}
             <div className="nav-logo-container" onClick={handleSecretLogoClick}>
-              <img src="https://donpollobot.vercel.app/donpollo-icon.jpg" alt="Don Pollo" className="nav-logo-img" />
+              <div className="nav-logo-img-wrap">
+                <img src="https://donpollobot.vercel.app/donpollo-icon.jpg" alt="Don Pollo" className="nav-logo-img" />
+                {settings.theme === 'xmas' && <XmasLogoSantaHat />}
+              </div>
               <span className="nav-logo-text">Don Pollo Music</span>
             </div>
             <div className="nav-menu">
@@ -6378,6 +6417,7 @@ function App() {
           </div>
 
           <div className="library-section">
+            {settings.theme === 'xmas' && <XmasPanelSnowTrim />}
             <div className="library-header">
               <div className="library-header-left">
                 <ListMusic size={24} />
@@ -6505,6 +6545,7 @@ function App() {
                 </button>
               ))}
             </div>
+            {settings.theme === 'xmas' && <XmasSidebarTree />}
           </div>
 
           {/* FRIEND ACTIVITY SIDEBAR - DEFAULT THEME */}
@@ -6600,6 +6641,7 @@ function App() {
 
         {/* MAIN CONTENT */}
         <div className="main-area" data-nav-dir={navDir}>
+          {settings.theme === 'xmas' && <XmasMainCornerOrnaments />}
           {isOffline && (
             <div className="offline-banner" style={{ background: 'linear-gradient(90deg, #f59e0b, #ef4444)', color: 'white', textAlign: 'center', padding: '8px 16px', fontWeight: '600', fontSize: '13px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', boxShadow: '0 4px 12px rgba(239, 68, 68, 0.25)', zIndex: 10 }}>
               <WifiOff size={16} /> <span>{t('offlineMode')} — Mode Offline aktif. Memutar musik dari Offline Vault / Cache lokal.</span>
@@ -7403,6 +7445,9 @@ function App() {
       <FullscreenPlayer
         isOpen={isWidgetMode}
         onClose={() => setIsWidgetMode(false)}
+        theme={settings.theme || 'default'}
+        disableAnimations={Boolean(settings?.performance?.disableAnimations)}
+        reducedGpu={Boolean(settings?.performance?.reducedGpuEffects)}
         currentSong={currentSong}
         isPlaying={isPlaying}
         progress={progress}
@@ -7828,6 +7873,17 @@ function App() {
             icon: <Paintbrush size={16} />,
             onSelect: () => {
               const next = { ...settings, theme: 'vibrant' };
+              setSettings(next);
+              localStorage.setItem('donpollo_settings', JSON.stringify(next));
+            },
+          },
+          {
+            id: 'act-theme-xmas',
+            category: t('themeDisplay'),
+            title: `${t('themeDisplay')}: ${t('themeXmas')}`,
+            icon: <Snowflake size={16} />,
+            onSelect: () => {
+              const next = { ...settings, theme: 'xmas' };
               setSettings(next);
               localStorage.setItem('donpollo_settings', JSON.stringify(next));
             },

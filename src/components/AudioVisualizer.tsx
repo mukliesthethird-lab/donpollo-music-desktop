@@ -45,46 +45,89 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
     };
 
     let cachedAccent = getAccentColor();
-    let lastColorCheck = performance.now();
+    let cachedWidth = 0;
+    let cachedHeight = 0;
+    let cachedBarGrad: CanvasGradient | null = null;
+    let cachedGradHeight = 0;
+    let cachedGradAccent = '';
     let running = true;
 
-    const shouldPauseHidden = () => document.body.classList.contains('ram-pause-hidden');
+    const syncCanvasSize = () => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        cachedWidth = rect.width;
+        cachedHeight = rect.height;
+      }
+    };
+    syncCanvasSize();
+
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+              cachedWidth = entry.contentRect.width;
+              cachedHeight = entry.contentRect.height;
+            }
+          }
+        })
+      : null;
+    resizeObserver?.observe(canvas);
+
+    const refreshAccent = () => {
+      const next = getAccentColor();
+      if (next !== cachedAccent) {
+        cachedAccent = next;
+        cachedBarGrad = null;
+      }
+    };
+    const themeObserver = typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(refreshAccent)
+      : null;
+    themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+    themeObserver?.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+
     const animationsDisabled = () => document.body.classList.contains('ram-no-animations');
 
     const draw = () => {
       if (!running) return;
-      if (animationsDisabled() || (shouldPauseHidden() && document.hidden)) {
+      if (animationsDisabled() || document.hidden) {
         rafRef.current = null;
         return;
       }
 
-      const dpr = shouldPauseHidden() ? Math.min(window.devicePixelRatio || 1, 2) : (window.devicePixelRatio || 1);
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        if (canvas.width !== Math.floor(rect.width * dpr) || canvas.height !== Math.floor(rect.height * dpr)) {
-          canvas.width = Math.floor(rect.width * dpr);
-          canvas.height = Math.floor(rect.height * dpr);
+      if (cachedWidth <= 0 || cachedHeight <= 0) {
+        syncCanvasSize();
+      }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (cachedWidth > 0 && cachedHeight > 0) {
+        const targetW = Math.floor(cachedWidth * dpr);
+        const targetH = Math.floor(cachedHeight * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+          cachedBarGrad = null;
         }
       }
 
       const w = canvas.width;
       const h = canvas.height;
+      if (w <= 0 || h <= 0) {
+        rafRef.current = isPlaying ? requestAnimationFrame(draw) : null;
+        return;
+      }
       ctx.clearRect(0, 0, w, h);
 
       if (analyser && dataArray && isPlaying) {
         analyser.getByteFrequencyData(dataArray);
       }
 
-      let accent: string;
-      if (shouldPauseHidden()) {
-        const now = performance.now();
-        if (now - lastColorCheck > 1000) {
-          cachedAccent = getAccentColor();
-          lastColorCheck = now;
-        }
-        accent = cachedAccent;
-      } else {
-        accent = getAccentColor();
+      const accent = cachedAccent;
+      if (!cachedBarGrad || cachedGradHeight !== h || cachedGradAccent !== accent) {
+        cachedBarGrad = ctx.createLinearGradient(0, 0, 0, h);
+        cachedBarGrad.addColorStop(0, accent);
+        cachedBarGrad.addColorStop(1, 'transparent');
+        cachedGradHeight = h;
+        cachedGradAccent = accent;
       }
       const gap = (variant === 'theater' ? 4 : 2.5) * dpr;
       const totalGap = gap * (barCount - 1);
@@ -93,11 +136,6 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       let hasActiveEnergy = false;
       const capHeight = Math.max(1.5 * dpr, (variant === 'theater' ? 2.5 : 1.8) * dpr);
       const capGap = 2.5 * dpr;
-
-      // Vertical theme gradient: brighter crown -> translucent base
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, accent);
-      grad.addColorStop(1, accent);
 
       for (let i = 0; i < barCount; i++) {
         let target = 0;
@@ -133,11 +171,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         const x = i * (barWidth + gap);
         const y = h - barH;
 
-        const barGrad = ctx.createLinearGradient(0, y, 0, h);
-        barGrad.addColorStop(0, accent);
-        barGrad.addColorStop(1, 'transparent');
-
-        ctx.fillStyle = barGrad;
+        ctx.fillStyle = cachedBarGrad;
         ctx.globalAlpha = variant === 'theater' ? 0.55 + next * 0.42 : 0.45 + next * 0.5;
 
         const radius = Math.min(barWidth / 2, 3 * dpr);
@@ -153,7 +187,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         if (peak > 0.03) {
           const peakBarH = Math.max(2 * dpr, peak * Math.max(4 * dpr, maxBarH * 0.94));
           const capY = Math.max(0, h - peakBarH - capGap - capHeight);
-          ctx.fillStyle = grad;
+          ctx.fillStyle = accent;
           ctx.globalAlpha = Math.min(0.95, 0.35 + peak * 0.65);
           ctx.beginPath();
           if (ctx.roundRect) {
@@ -175,18 +209,20 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
     };
 
     const handleVisibility = () => {
-      if (!document.hidden && running && rafRef.current === null && isPlaying) {
+      if (!document.hidden && running && rafRef.current === null && (isPlaying || smoothedRef.current.some(v => v > 0.01))) {
         rafRef.current = requestAnimationFrame(draw);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
 
-    if (!shouldPauseHidden() || !document.hidden) {
+    if (!document.hidden) {
       rafRef.current = requestAnimationFrame(draw);
     }
 
     return () => {
       running = false;
+      resizeObserver?.disconnect();
+      themeObserver?.disconnect();
       document.removeEventListener('visibilitychange', handleVisibility);
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);

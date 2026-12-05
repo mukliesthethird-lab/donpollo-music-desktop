@@ -16,8 +16,10 @@ import {
   renderMixIcon, getCleanThumbnail, getHighResImage, applyDragGhost, type Playlist
 } from '../utils/mediaHelpers';
 import { pulseMotionClass } from '../utils/actionMotion';
+import { XmasGreetingWreath } from '../components/XmasDecorations';
 
 interface HomePageProps {
+  theme?: string;
   searchResults: any[];
   getGreeting: () => string;
   language: string;
@@ -96,6 +98,7 @@ interface HomePageProps {
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
+  theme,
   searchResults, getGreeting, language, homeMode, setHomeMode,
   wrappedData, setWrappedStoryIndex, setShowWrappedStory, onOpenWrapped,
   selectedVibeMood, setSelectedVibeMood, madeForYouPlaylists, isMixGeneratingId,
@@ -119,10 +122,15 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           {/* ── Greeting ─────────────────────────────── */}
           <div className="home-greeting">
-            <span className="greeting-text">{getGreeting()}</span>
-            <span className="greeting-date">
-              {new Date().toLocaleDateString(language === 'en' ? 'en-US' : language === 'ja' ? 'ja-JP' : language === 'ko' ? 'ko-KR' : 'id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-            </span>
+            <div className="home-greeting-row">
+              {theme === 'xmas' && <XmasGreetingWreath />}
+              <div className="home-greeting-text-col">
+                <span className="greeting-text">{getGreeting()}</span>
+                <span className="greeting-date">
+                  {new Date().toLocaleDateString(language === 'en' ? 'en-US' : language === 'ja' ? 'ja-JP' : language === 'ko' ? 'ko-KR' : 'id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                </span>
+              </div>
+            </div>
           </div>
 
           {/* ── Home Mode Toggle ─────────────────────── */}
