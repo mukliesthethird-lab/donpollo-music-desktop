@@ -1,9 +1,17 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Heart, ListMusic, Headphones, Music, Play, CheckCircle2, FolderPlus } from 'lucide-react';
 import { getCleanThumbnail, getHighResImage, applyDragGhost } from '../utils/mediaHelpers';
+import { TrackListToolbar } from '../components/TrackListToolbar';
+import {
+  filterAndSortSongs,
+  findDuplicateSongs,
+  removeSongsByIndices,
+  type PlaylistSortMode,
+} from '../utils/playlistUtils';
 
 interface LibraryPageProps {
   likedSongs: any[];
+  setLikedSongs: React.Dispatch<React.SetStateAction<any[]>>;
   playHistory: any[];
   setPlayHistory: React.Dispatch<React.SetStateAction<any[]>>;
   downloadedSongs: any[];
@@ -17,11 +25,12 @@ interface LibraryPageProps {
   setAddToPlaylistSong: (song: any) => void;
   handleContextMenu?: (e: React.MouseEvent, song: any) => void;
   showToast: (msg: string, type?: any) => void;
-  t: (key: any) => string;
+  t: (key: any, params?: Record<string, string>) => string;
 }
 
 export const LibraryPage: React.FC<LibraryPageProps> = ({
   likedSongs,
+  setLikedSongs,
   playHistory,
   setPlayHistory,
   downloadedSongs,
@@ -36,7 +45,30 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
   handleContextMenu,
   showToast,
   t,
-}) => (
+}) => {
+  const [likedFilterQuery, setLikedFilterQuery] = useState('');
+  const [likedSortBy, setLikedSortBy] = useState<PlaylistSortMode>('default');
+
+  const downloadedIds = useMemo(
+    () => new Set(downloadedSongs.map((d: any) => String(d?.id || '')).filter(Boolean)),
+    [downloadedSongs]
+  );
+  const filteredLikedItems = useMemo(
+    () => filterAndSortSongs(likedSongs, { query: likedFilterQuery, sortBy: likedSortBy, downloadedIds }),
+    [likedSongs, likedFilterQuery, likedSortBy, downloadedIds]
+  );
+  const visibleLikedSongs = useMemo(
+    () => filteredLikedItems.map((item) => item.song),
+    [filteredLikedItems]
+  );
+  const likedDuplicates = useMemo(() => findDuplicateSongs(likedSongs), [likedSongs]);
+
+  const handleRemoveLikedDuplicates = (indicesToRemove: Set<number>) => {
+    setLikedSongs((prev) => removeSongsByIndices(prev, indicesToRemove));
+    showToast(t('duplicatesRemovedToast', { count: String(indicesToRemove.size) }), 'success');
+  };
+
+  return (
   <div className="page-content library-mode" style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
     <div style={{ padding: '32px 32px 16px 32px' }}>
       <h1 style={{ fontSize: '28px', fontWeight: '800', marginBottom: '24px', color: 'var(--text-primary)' }}>{t('myLibrary')}</h1>
@@ -45,19 +77,19 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px', marginBottom: '32px' }}>
         <div style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#ff6b9d' }}>
-            <Heart size={20} fill="currentColor" />
-            <h3 style={{ fontSize: '12px', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase' }}>{t('likedSongs')}</h3>
+            <Heart size={18} fill="currentColor" />
+            <h3 style={{ fontSize: '13px', fontWeight: '600', margin: 0 }}>{t('likedSongs')}</h3>
           </div>
-          <div style={{ fontSize: '36px', fontWeight: '800' }}>{likedSongs.length} <span style={{ fontSize: '16px', color: 'var(--text-secondary)', fontWeight: '600' }}>{t('songs')}</span></div>
+          <div style={{ fontSize: '34px', fontWeight: '800', fontVariantNumeric: 'tabular-nums' }}>{likedSongs.length} <span style={{ fontSize: '15px', color: 'var(--text-secondary)', fontWeight: '600' }}>{t('songs')}</span></div>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('favoriteCollectionDesc')}</div>
         </div>
 
         <div style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
-            <ListMusic size={20} />
-            <h3 style={{ fontSize: '12px', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase' }}>{t('recentlyPlayed')}</h3>
+            <ListMusic size={18} />
+            <h3 style={{ fontSize: '13px', fontWeight: '600', margin: 0 }}>{t('recentlyPlayed')}</h3>
           </div>
-          <div style={{ fontSize: '36px', fontWeight: '800' }}>{playHistory.length} <span style={{ fontSize: '16px', color: 'var(--text-secondary)', fontWeight: '600' }}>{t('songs')}</span></div>
+          <div style={{ fontSize: '34px', fontWeight: '800', fontVariantNumeric: 'tabular-nums' }}>{playHistory.length} <span style={{ fontSize: '15px', color: 'var(--text-secondary)', fontWeight: '600' }}>{t('songs')}</span></div>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('recentPlaybackDesc')}</div>
         </div>
 
@@ -81,11 +113,35 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
           {/* Liked Songs List */}
           {likedSongs.length > 0 && (
             <section>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                 <h2 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}><Heart size={20} fill="#ff6b9d" color="#ff6b9d" /> {t('likedSongs')}</h2>
-                <span style={{ fontSize: '12px', color: 'var(--accent-primary)', cursor: 'pointer', fontWeight: '600' }} onClick={() => startPlayingFromList(likedSongs, 0)}>{t('playAll')}</span>
+                {visibleLikedSongs.length > 0 && (
+                  <span style={{ fontSize: '12px', color: 'var(--accent-primary)', cursor: 'pointer', fontWeight: '600' }} onClick={() => startPlayingFromList(visibleLikedSongs, 0)}>{t('playAll')}</span>
+                )}
               </div>
 
+              <TrackListToolbar
+                query={likedFilterQuery}
+                onQueryChange={setLikedFilterQuery}
+                sortBy={likedSortBy}
+                onSortChange={setLikedSortBy}
+                filteredCount={visibleLikedSongs.length}
+                totalCount={likedSongs.length}
+                duplicateGroups={likedDuplicates}
+                canRemoveDuplicates={true}
+                onRemoveDuplicates={handleRemoveLikedDuplicates}
+                formatTime={formatTime}
+                t={t}
+              />
+
+              {filteredLikedItems.length === 0 ? (
+                <div className="dp-filter-empty">
+                  <span>{t('filterNoMatches')}</span>
+                  <button type="button" className="btn-secondary" onClick={() => setLikedFilterQuery('')}>
+                    {t('clearFilter')}
+                  </button>
+                </div>
+              ) : (
               <div style={{ background: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '40px 1fr 100px 80px', padding: '16px 24px', borderBottom: '1px solid var(--border-color)', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: '700' }}>
                   <span>#</span>
@@ -95,8 +151,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  {likedSongs.map((song, i) => (
-                    <div key={i} className={`offline-row ${currentSong?.id === song.id ? 'active-row' : ''}`} style={{ display: 'grid', gridTemplateColumns: '40px 1fr 100px 80px', padding: '12px 24px', alignItems: 'center', transition: 'background 0.2s', cursor: 'pointer', borderBottom: i === likedSongs.length - 1 ? 'none' : '1px solid rgba(255,255,255,0.03)' }} onClick={() => startPlayingFromList(likedSongs, i)} onContextMenu={(e) => handleContextMenu?.(e, song)}
+                  {filteredLikedItems.map(({ song, originalIndex }, i) => (
+                    <div key={`${song.id || 'l'}-${originalIndex}`} className={`offline-row ${currentSong?.id === song.id ? 'active-row' : ''}`} style={{ display: 'grid', gridTemplateColumns: '40px 1fr 100px 80px', padding: '12px 24px', alignItems: 'center', transition: 'background-color 0.2s', cursor: 'pointer', borderBottom: i === filteredLikedItems.length - 1 ? 'none' : '1px solid rgba(255,255,255,0.03)' }} onClick={() => startPlayingFromList(visibleLikedSongs, i)} onContextMenu={(e) => handleContextMenu?.(e, song)}
                       draggable={true}
                       onDragStart={(e) => { setDraggedGlobalSong(song); applyDragGhost(e, song); }}
                       onDragEnd={(e) => { setDraggedGlobalSong(null); (e.currentTarget as HTMLElement).classList.remove('dragging-origin'); }}
@@ -134,6 +190,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                   ))}
                 </div>
               </div>
+              )}
             </section>
           )}
 
@@ -199,4 +256,5 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       .offline-row:hover .play-overlay { opacity: 1 !important; }
     `}</style>
   </div>
-);
+  );
+};

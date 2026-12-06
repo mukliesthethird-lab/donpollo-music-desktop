@@ -1,7 +1,7 @@
 {
   "name": "donpollo-music-desktop",
   "private": true,
-  "version": "1.4.3",
+  "version": "1.4.4",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {
@@ -52,13 +52,13 @@
       ]
     },
     "nsis": {
-      "oneClick": false,
-      "perMachine": true,
-      "allowElevation": true,
-      "allowToChangeInstallationDirectory": true,
+      "oneClick": true,
+      "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "DonPollo Music"
+      "shortcutName": "DonPollo Music",
+      "installerHeader": "build/installerHeader.bmp",
+      "include": "build/installer.nsh"
     }
   },
   "devDependencies": {

@@ -113,8 +113,8 @@ export function setupUpdater() {
   });
 
   ipcMain.on("install-update", () => {
-    console.log("🚀 Installing update...");
-    autoUpdater.quitAndInstall();
+    console.log("🚀 Installing update silently...");
+    autoUpdater.quitAndInstall(true, true);
   });
 }
 

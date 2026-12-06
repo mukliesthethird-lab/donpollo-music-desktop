@@ -205,7 +205,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
         <div className="lyrics-mode" style={{ position: 'relative', zIndex: 1 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '1px' }}>Sync</div>
+              <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', fontWeight: 600 }}>Sync</div>
               <button
                 onClick={() => setShowRomanized(!showRomanized)}
                 style={{

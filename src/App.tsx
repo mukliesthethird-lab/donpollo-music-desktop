@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Home, Library, Plus, Mic2, Settings, Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, ListMusic, UserCircle, ChevronRight, Search, AlertCircle, Maximize2, X, ChevronLeft, Music, Trash2, Heart, LogOut, Check, FolderPlus, Download, DownloadCloud, WifiOff, CheckCircle2, Paintbrush, Map as MapIcon, FileText, Film, Keyboard, MessageSquare, Snowflake } from 'lucide-react';
+import { Home, Library, Plus, Mic2, Disc3, Settings, Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, ListMusic, UserCircle, ChevronRight, Search, AlertCircle, Maximize2, X, ChevronLeft, Music, Trash2, Heart, LogOut, Check, FolderPlus, Download, DownloadCloud, WifiOff, CheckCircle2, Paintbrush, Map as MapIcon, FileText, Film, Keyboard, MessageSquare, Snowflake } from 'lucide-react';
 import './index.css';
 import './themes.css';
 import { createTranslator } from './translations';
@@ -7,22 +7,22 @@ import type { Language } from './translations';
 
 const API_BASE_URL = 'http://179.41.4.182:7097';
 const SoundMap = React.lazy(() => import('./components/SoundMap').then(m => ({ default: m.SoundMap })));
-import { CommandPalette } from './components/CommandPalette';
-import { PartyChatOverlay } from './components/PartyChatOverlay';
+const CommandPalette = React.lazy(() => import('./components/CommandPalette').then(m => ({ default: m.CommandPalette })));
+const PartyChatOverlay = React.lazy(() => import('./components/PartyChatOverlay').then(m => ({ default: m.PartyChatOverlay })));
 const WrappedStoryModal = React.lazy(() => import('./components/WrappedStoryModal').then(m => ({ default: m.WrappedStoryModal })));
-import { FullscreenPlayer } from './components/FullscreenPlayer';
+const FullscreenPlayer = React.lazy(() => import('./components/FullscreenPlayer').then(m => ({ default: m.FullscreenPlayer })));
 import { LoginScreen } from './components/LoginScreen';
 import { BottomPlayerBar } from './components/BottomPlayerBar';
 import { RightSidebar } from './components/RightSidebar';
 import { AppModals } from './components/AppModals';
 import { FriendActivityPanel } from './components/FriendActivityPanel';
 import { XmasDecorations, XmasLogoSantaHat, XmasMainCornerOrnaments, XmasPanelSnowTrim, XmasSidebarTree } from './components/XmasDecorations';
-import { LibraryPage } from './pages/LibraryPage';
-import { DownloadsPage } from './pages/DownloadsPage';
-import { ArtistPage } from './pages/ArtistPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { SettingsPage } from './pages/SettingsPage';
-import { PlaylistPage } from './pages/PlaylistPage';
+const LibraryPage = React.lazy(() => import('./pages/LibraryPage').then(m => ({ default: m.LibraryPage })));
+const DownloadsPage = React.lazy(() => import('./pages/DownloadsPage').then(m => ({ default: m.DownloadsPage })));
+const ArtistPage = React.lazy(() => import('./pages/ArtistPage').then(m => ({ default: m.ArtistPage })));
+const ProfilePage = React.lazy(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })));
+const SettingsPage = React.lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const PlaylistPage = React.lazy(() => import('./pages/PlaylistPage').then(m => ({ default: m.PlaylistPage })));
 import { HomePage } from './pages/HomePage';
 const QaReviewPage = React.lazy(() => import('./pages/QaReviewPage').then(m => ({ default: m.QaReviewPage })));
 import { useMediaSession } from './hooks/useMediaSession';
@@ -42,6 +42,7 @@ import { rankAudioResults, buildSmartSearchQuery, getAudioBadge, searchItunesTra
 import { generateAlgorithmicMix, DEFAULT_MADE_FOR_YOU_PLAYLISTS, VIBE_CONFIGS } from './utils/vibeRecommendation';
 import type { VibeType } from './utils/vibeRecommendation';
 import { getMixPlaylistCover, isMixPlaylist } from './utils/spotifyMixCover';
+import { isSongInPlaylist } from './utils/playlistUtils';
 import { DEFAULT_PERFORMANCE_CONFIG, normalizePerformanceConfig, type PerformanceConfig } from './utils/performanceConfig';
 import { resolveAppFontFamily } from './utils/fontConfig';
 import { FEATURE_FLAGS } from './config/features';
@@ -207,21 +208,41 @@ function App() {
   const [isFetchingSuggestions, setIsFetchingSuggestions] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
-  const [updateInfo, setUpdateInfo] = useState<{ available: boolean, downloading: boolean, progress: number, ready: boolean, error: string, isChecking?: boolean, checkMsg?: string }>({ available: false, downloading: false, progress: 0, ready: false, error: '' });
+  const [updateInfo, setUpdateInfo] = useState<{
+    available: boolean;
+    downloading: boolean;
+    progress: number;
+    ready: boolean;
+    error: string;
+    version?: string;
+    transferred?: number;
+    total?: number;
+    bytesPerSecond?: number;
+    isChecking?: boolean;
+    checkMsg?: string;
+  }>({ available: false, downloading: false, progress: 0, ready: false, error: '' });
 
   useEffect(() => {
     let unbind1: any, unbind2: any, unbind3: any, unbind4: any;
     if ((window as any).electronAPI && (window as any).electronAPI.onUpdateAvailable) {
-      unbind1 = (window as any).electronAPI.onUpdateAvailable(() => {
-        setUpdateInfo(prev => ({ ...prev, available: true }));
+      unbind1 = (window as any).electronAPI.onUpdateAvailable((_e: any, info: any) => {
+        setUpdateInfo(prev => ({ ...prev, available: true, version: info?.version || prev.version, error: '' }));
         setToastData({ msg: 'Versi baru Don Pollo Music tersedia! Cek Pengaturan.', type: 'success', icon: <DownloadCloud size={20} /> });
       });
       unbind2 = (window as any).electronAPI.onDownloadProgress((_e: any, progressObj: any) => {
-        setUpdateInfo(prev => ({ ...prev, downloading: true, progress: progressObj.percent }));
+        setUpdateInfo(prev => ({
+          ...prev,
+          available: true,
+          downloading: true,
+          progress: progressObj?.percent || 0,
+          transferred: progressObj?.transferred,
+          total: progressObj?.total,
+          bytesPerSecond: progressObj?.bytesPerSecond,
+        }));
       });
-      unbind3 = (window as any).electronAPI.onUpdateDownloaded(() => {
-        setUpdateInfo(prev => ({ ...prev, downloading: false, ready: true }));
-        setToastData({ msg: 'Pembaruan siap diinstal!', type: 'success', icon: <CheckCircle2 size={20} /> });
+      unbind3 = (window as any).electronAPI.onUpdateDownloaded((_e: any, info: any) => {
+        setUpdateInfo(prev => ({ ...prev, available: true, downloading: false, progress: 100, ready: true, version: info?.version || prev.version }));
+        setToastData({ msg: 'Pembaruan siap dipasang! Klik Restart untuk Update.', type: 'success', icon: <CheckCircle2 size={20} /> });
       });
       unbind4 = (window as any).electronAPI.onUpdateError((_e: any, err: string) => {
         console.warn('Updater background error:', err);
@@ -449,6 +470,7 @@ function App() {
   // ─── Listen Along State ─────────────────────────────────────
   const [onlineUsers, setOnlineUsers] = useState<any[]>([]);
   const [activePartyId, setActivePartyId] = useState<string | null>(null);
+  const [partySyncStatus, setPartySyncStatus] = useState<'synced' | 'syncing'>('synced');
   const [popupPartyId, setPopupPartyId] = useState<string | null>(null);
   const hostMissCountRef = useRef<number>(0);
   const syncingGuestSongIdRef = useRef<string | null>(null);
@@ -534,6 +556,21 @@ function App() {
   const [dragOverQueueList, setDragOverQueueList] = useState(false);
   const [shareCodeResult, setShareCodeResult] = useState<{ code: string; expiresAt: string } | null>(null);
   const [following, setFollowing] = useState<string[]>([]);
+  const [librarySidebarFilter, setLibrarySidebarFilter] = useState<'all' | 'playlists' | 'albums' | 'artists'>('all');
+  const [followedArtists, setFollowedArtists] = useState<Array<{ name: string; avatar?: string; subtitle?: string; browseId?: string; followedAt: number }>>(() => {
+    try {
+      const user = JSON.parse(localStorage.getItem('donpollo_user') || 'null');
+      const suffix = user ? `_${user.id}` : '';
+      return JSON.parse(localStorage.getItem(`donpollo_followed_artists${suffix}`) || '[]');
+    } catch { return []; }
+  });
+  const [savedAlbums, setSavedAlbums] = useState<Array<{ id: string; name: string; artist: string; cover: string; year?: string; trackCount?: number; tracks?: any[]; savedAt: number }>>(() => {
+    try {
+      const user = JSON.parse(localStorage.getItem('donpollo_user') || 'null');
+      const suffix = user ? `_${user.id}` : '';
+      return JSON.parse(localStorage.getItem(`donpollo_saved_albums${suffix}`) || '[]');
+    } catch { return []; }
+  });
   const [isEditingBanner, setIsEditingBanner] = useState(false);
   const [bannerInputUrl, setBannerInputUrl] = useState('');
   const [listenerPercentile, setListenerPercentile] = useState<number | null>(null);
@@ -904,8 +941,9 @@ function App() {
       }
       if ((window as any).electronAPI.onDownloadProgress) {
         unsubs.push((window as any).electronAPI.onDownloadProgress((_event: any, progressObj: any) => {
-          if (progressObj && progressObj.percent) {
-            setUpdateProgress(Math.floor(progressObj.percent));
+          setUpdateStatus('downloading');
+          if (progressObj && typeof progressObj.percent === 'number') {
+            setUpdateProgress(Math.min(100, Math.max(0, Math.round(progressObj.percent))));
           }
         }));
       }
@@ -1087,6 +1125,8 @@ function App() {
   const [isTrendingLoading, setIsTrendingLoading] = useState(false);
   const [trendingError, setTrendingError] = useState('');
   const [isWidgetMode, setIsWidgetMode] = useState(false);
+  const hasOpenedFullscreenRef = useRef(false);
+  if (isWidgetMode) hasOpenedFullscreenRef.current = true;
 
   const fetchTrendingSongs = async (code: string | undefined, countryName: string) => {
     setIsTrendingLoading(true);
@@ -1491,20 +1531,20 @@ function App() {
       const activeQueue = isGuest
         ? []
         : (queueRef.current || []).slice(0, 50).map((s: any) => {
-            if (!s) return s;
-            const existingName = s.addedBy?.name || s.addedBy?.username;
-            if (s.addedBy && existingName && existingName !== 'undefined') {
-              return {
-                ...s,
-                addedBy: {
-                  id: s.addedBy.id || hostFallbackAddedBy.id,
-                  name: existingName,
-                  avatarUrl: s.addedBy.avatarUrl || s.addedBy.avatar || hostFallbackAddedBy.avatarUrl,
-                },
-              };
-            }
-            return s.isAutoplay ? s : { ...s, addedBy: hostFallbackAddedBy };
-          });
+          if (!s) return s;
+          const existingName = s.addedBy?.name || s.addedBy?.username;
+          if (s.addedBy && existingName && existingName !== 'undefined') {
+            return {
+              ...s,
+              addedBy: {
+                id: s.addedBy.id || hostFallbackAddedBy.id,
+                name: existingName,
+                avatarUrl: s.addedBy.avatarUrl || s.addedBy.avatar || hostFallbackAddedBy.avatarUrl,
+              },
+            };
+          }
+          return s.isAutoplay ? s : { ...s, addedBy: hostFallbackAddedBy };
+        });
 
       if ((window as any).electronAPI) {
         try {
@@ -2286,6 +2326,16 @@ function App() {
       }
     } catch { }
 
+    try {
+      const fa = localStorage.getItem(`donpollo_followed_artists${suffix}`);
+      setFollowedArtists(fa ? JSON.parse(fa) : []);
+    } catch { setFollowedArtists([]); }
+
+    try {
+      const sa = localStorage.getItem(`donpollo_saved_albums${suffix}`);
+      setSavedAlbums(sa ? JSON.parse(sa) : []);
+    } catch { setSavedAlbums([]); }
+
   }, [discordUser]);
 
   useEffect(() => {
@@ -2302,6 +2352,48 @@ function App() {
     const suffix = userRef.current ? `_${userRef.current.id}` : '';
     localStorage.setItem(`donpollo_liked${suffix}`, JSON.stringify(likedSongs));
   }, [likedSongs]);
+
+  useEffect(() => {
+    const suffix = userRef.current ? `_${userRef.current.id}` : '';
+    localStorage.setItem(`donpollo_followed_artists${suffix}`, JSON.stringify(followedArtists));
+  }, [followedArtists]);
+
+  // Backfill or upgrade avatar for followed artists once ArtistPage info/tracks load
+  useEffect(() => {
+    if (!activeArtist || isArtistPodcast) return;
+    const bestAvatar =
+      artistOfficialInfo?.avatar ||
+      artistAlbums[0]?.cover ||
+      artistSongs[0]?.thumbnail ||
+      artistSongs[0]?.cover ||
+      '';
+    if (!bestAvatar) return;
+    const norm = activeArtist.trim().toLowerCase();
+    setFollowedArtists((prev) => {
+      let changed = false;
+      const next = prev.map((a) => {
+        if (
+          a.name.trim().toLowerCase() === norm &&
+          (!a.avatar || (artistOfficialInfo?.avatar && a.avatar !== artistOfficialInfo.avatar))
+        ) {
+          changed = true;
+          return {
+            ...a,
+            avatar: bestAvatar,
+            subtitle: a.subtitle || artistOfficialInfo?.subtitle,
+            browseId: a.browseId || artistOfficialInfo?.browseId,
+          };
+        }
+        return a;
+      });
+      return changed ? next : prev;
+    });
+  }, [activeArtist, isArtistPodcast, artistOfficialInfo, artistAlbums, artistSongs]);
+
+  useEffect(() => {
+    const suffix = userRef.current ? `_${userRef.current.id}` : '';
+    localStorage.setItem(`donpollo_saved_albums${suffix}`, JSON.stringify(savedAlbums));
+  }, [savedAlbums]);
 
   // --- Profile Syncing ---
   const syncPayloadRef = useRef({ likedSongs, playHistory, totalListenSeconds, settings, savedPlaylists, following });
@@ -2892,6 +2984,18 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (isWidgetMode) {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } else {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+  }, [isWidgetMode]);
+
   // ─── Lyrics Auto-Scroll (runs only when active line changes) ────
   const activeAutoScrollLyricIdx = useMemo(() => {
     if (isUserScrolling || !lyricsData || (rightSidebarMode !== 'lyrics' && !isWidgetMode)) {
@@ -2990,13 +3094,18 @@ function App() {
   // ─── Playlist Functions ──────────────────────────────────────
   const createPlaylist = async () => {
     if (!newPlaylistName.trim()) return;
-    const newPl: Playlist = {
+    const ownerAvatar = discordUser
+      ? (getDiscordAvatar(discordUser) || getDefaultDiscordAvatar(discordUser.id, discordUser.username))
+      : undefined;
+    const newPl: any = {
       id: Date.now().toString(),
       name: newPlaylistName.trim(),
       avatar: newPlaylistAvatar.trim() || undefined,
       songs: [],
       createdAt: Date.now(),
       discordId: discordUser?.id || '',
+      authorName: discordUser?.global_name || discordUser?.username || undefined,
+      authorAvatar: ownerAvatar,
     };
 
     if ((window as any).electronAPI) await (window as any).electronAPI.savePlaylist(newPl);
@@ -3035,14 +3144,76 @@ function App() {
     setShowLogoutConfirm(true);
   };
 
-  const addSongToPlaylist = async (playlistId: string, song: any) => {
+  const isArtistFollowed = useCallback((artistName?: string | null) => {
+    const norm = String(artistName || '').trim().toLowerCase();
+    if (!norm) return false;
+    return followedArtists.some((a) => a.name.trim().toLowerCase() === norm);
+  }, [followedArtists]);
+
+  const toggleFollowArtist = useCallback((artistInfo: { name: string; avatar?: string; subtitle?: string; browseId?: string }) => {
+    const cleanName = String(artistInfo?.name || '').trim();
+    if (!cleanName) return;
+    const norm = cleanName.toLowerCase();
+    setFollowedArtists((prev) => {
+      const exists = prev.some((a) => a.name.trim().toLowerCase() === norm);
+      if (exists) {
+        showToast(t('artistUnfollowedToast', { artist: cleanName }), 'success');
+        return prev.filter((a) => a.name.trim().toLowerCase() !== norm);
+      }
+      showToast(t('artistFollowedToast', { artist: cleanName }), 'success');
+      return [
+        {
+          name: cleanName,
+          avatar: artistInfo.avatar,
+          subtitle: artistInfo.subtitle,
+          browseId: artistInfo.browseId,
+          followedAt: Date.now(),
+        },
+        ...prev,
+      ];
+    });
+  }, [showToast, t]);
+
+  const isAlbumSaved = useCallback((albumId?: string | null) => {
+    const idStr = String(albumId || '').trim();
+    if (!idStr) return false;
+    return savedAlbums.some((a) => String(a.id) === idStr);
+  }, [savedAlbums]);
+
+  const toggleSaveAlbum = useCallback((album: { id: string; name: string; artist: string; cover: string; year?: string; trackCount?: number }, tracks?: any[]) => {
+    if (!album?.id) return;
+    const idStr = String(album.id);
+    setSavedAlbums((prev) => {
+      const exists = prev.some((a) => String(a.id) === idStr);
+      if (exists) {
+        showToast(t('albumRemovedToast', { album: album.name }), 'success');
+        return prev.filter((a) => String(a.id) !== idStr);
+      }
+      showToast(t('albumSavedToast', { album: album.name }), 'success');
+      return [
+        {
+          id: idStr,
+          name: album.name,
+          artist: album.artist,
+          cover: album.cover,
+          year: album.year,
+          trackCount: album.trackCount ?? (Array.isArray(tracks) ? tracks.length : undefined),
+          tracks: Array.isArray(tracks) ? tracks : undefined,
+          savedAt: Date.now(),
+        },
+        ...prev,
+      ];
+    });
+  }, [showToast, t]);
+
+  const addSongToPlaylist = async (playlistId: string, song: any, force = false) => {
     const pl = playlists.find(p => p.id === playlistId);
     if (!pl) {
       setAddToPlaylistSong(null);
       return;
     }
-    const isAlreadyIn = pl.songs.some(s => (song.id && s.id === song.id) || (s.title === song.title && s.artist === song.artist));
-    if (isAlreadyIn) {
+    const isAlreadyIn = isSongInPlaylist(pl.songs, song);
+    if (isAlreadyIn && !force) {
       setAddToPlaylistSong(null);
       showToast(t('toastAlreadyInPlaylist'), 'error');
       return;
@@ -3160,6 +3331,22 @@ function App() {
     const input = importPlaylistUrl.trim();
     // Check if it's a DP share code (format: DP-XXXXXX)
     const isShareCode = /^DP-[A-Z0-9]{6}$/i.test(input);
+    if (!isShareCode) {
+      let isValidYtMusicPlaylist = false;
+      try {
+        const parsed = new URL(input);
+        isValidYtMusicPlaylist =
+          parsed.hostname.toLowerCase() === 'music.youtube.com' &&
+          Boolean(parsed.searchParams.get('list'));
+      } catch {
+        isValidYtMusicPlaylist = false;
+      }
+      if (!isValidYtMusicPlaylist) {
+        showToast(t('importYtMusicOnlyError'), 'error');
+        setIsImporting(false);
+        return;
+      }
+    }
     if (isShareCode && (window as any).electronAPI?.resolveShareCode) {
       try {
         const shared = await (window as any).electronAPI.resolveShareCode(input);
@@ -4119,10 +4306,12 @@ function App() {
                 const absDiff = Math.abs(diff);
 
                 if (absDiff > 2.0) {
+                  setPartySyncStatus('syncing');
                   // Large desync (> 2s, e.g. host scrubbed, initial seek, or network jump): hard seek
                   audioRef.current.currentTime = targetTime;
                   audioRef.current.playbackRate = 1.0;
                 } else if (absDiff > 0.15) {
+                  setPartySyncStatus(absDiff > 0.35 ? 'syncing' : 'synced');
                   // Smooth micro-sync (Spotify/Discord style):
                   // Dynamically nudge playback rate slightly without audible pitch change or stuttering
                   if (diff > 0) {
@@ -4133,12 +4322,14 @@ function App() {
                     audioRef.current.playbackRate = 1.04;
                   }
                 } else {
+                  setPartySyncStatus('synced');
                   // Within 150ms: in tight phase lockstep!
                   if (audioRef.current.playbackRate !== 1.0) {
                     audioRef.current.playbackRate = 1.0;
                   }
                 }
               } else {
+                setPartySyncStatus('synced');
                 if (audioRef.current.playbackRate !== 1.0) {
                   audioRef.current.playbackRate = 1.0;
                 }
@@ -4276,10 +4467,10 @@ function App() {
     if (!song) return song;
     const hostFallback = discordUser
       ? {
-          id: discordUser.id,
-          name: discordUser.global_name || discordUser.username,
-          avatarUrl: getDiscordAvatar(discordUser) || getDefaultDiscordAvatar(discordUser.id, discordUser.username),
-        }
+        id: discordUser.id,
+        name: discordUser.global_name || discordUser.username,
+        avatarUrl: getDiscordAvatar(discordUser) || getDefaultDiscordAvatar(discordUser.id, discordUser.username),
+      }
       : null;
 
     const rawName = song.addedBy?.name || song.addedBy?.username;
@@ -5649,6 +5840,24 @@ function App() {
     isRightSidebarOpen,
     rightSidebarMode,
     showRomanized,
+    showShortcutsModal,
+    addToPlaylistSong,
+    showCreatePlaylist,
+    showImportPlaylist,
+    showCollabModal,
+    shareCodeResult,
+    showAvatarPrompt,
+    playlistToDelete,
+    showClearCacheConfirm,
+    showLogoutConfirm,
+    showClearQueueConfirm,
+    userToKick,
+    showStatusModal,
+    showProfileStats,
+    playlistToRemove,
+    showClearHistoryConfirm,
+    showClearPlaylistsConfirm,
+    wrappedStoryIndex,
   });
   shortcutStateRef.current = {
     goBack,
@@ -5659,6 +5868,24 @@ function App() {
     isRightSidebarOpen,
     rightSidebarMode,
     showRomanized,
+    showShortcutsModal,
+    addToPlaylistSong,
+    showCreatePlaylist,
+    showImportPlaylist,
+    showCollabModal,
+    shareCodeResult,
+    showAvatarPrompt,
+    playlistToDelete,
+    showClearCacheConfirm,
+    showLogoutConfirm,
+    showClearQueueConfirm,
+    userToKick,
+    showStatusModal,
+    showProfileStats,
+    playlistToRemove,
+    showClearHistoryConfirm,
+    showClearPlaylistsConfirm,
+    wrappedStoryIndex,
   };
 
   useEffect(() => {
@@ -5700,15 +5927,84 @@ function App() {
 
       // Escape key behavior
       if (e.key === 'Escape') {
-        if (shortcutStateRef.current.showCommandPalette) {
+        const s = shortcutStateRef.current;
+        if (s.showCommandPalette) {
           setShowCommandPalette(false);
           return;
         }
-        if (showShortcutsModal) {
+        if (s.showShortcutsModal) {
           setShowShortcutsModal(false);
           return;
         }
-        if (shortcutStateRef.current.isWidgetMode) {
+        if (s.wrappedStoryIndex >= 0) {
+          setWrappedStoryIndex(-1);
+          return;
+        }
+        if (s.addToPlaylistSong) {
+          setAddToPlaylistSong(null);
+          return;
+        }
+        if (s.showCreatePlaylist) {
+          setShowCreatePlaylist(false);
+          return;
+        }
+        if (s.showImportPlaylist) {
+          setShowImportPlaylist(false);
+          return;
+        }
+        if (s.showCollabModal) {
+          setShowCollabModal(false);
+          return;
+        }
+        if (s.shareCodeResult) {
+          setShareCodeResult(null);
+          return;
+        }
+        if (s.showAvatarPrompt) {
+          setShowAvatarPrompt(false);
+          return;
+        }
+        if (s.playlistToDelete) {
+          setPlaylistToDelete(null);
+          return;
+        }
+        if (s.showClearCacheConfirm) {
+          setShowClearCacheConfirm(false);
+          return;
+        }
+        if (s.showLogoutConfirm) {
+          setShowLogoutConfirm(false);
+          return;
+        }
+        if (s.showClearQueueConfirm) {
+          setShowClearQueueConfirm(false);
+          return;
+        }
+        if (s.userToKick) {
+          setUserToKick(null);
+          return;
+        }
+        if (s.showStatusModal) {
+          setShowStatusModal(false);
+          return;
+        }
+        if (s.showProfileStats) {
+          setShowProfileStats(false);
+          return;
+        }
+        if (s.playlistToRemove) {
+          setPlaylistToRemove(null);
+          return;
+        }
+        if (s.showClearHistoryConfirm) {
+          setShowClearHistoryConfirm(false);
+          return;
+        }
+        if (s.showClearPlaylistsConfirm) {
+          setShowClearPlaylistsConfirm(false);
+          return;
+        }
+        if (s.isWidgetMode) {
           setIsWidgetMode(false);
           return;
         }
@@ -5887,6 +6183,7 @@ function App() {
   const renderLibraryPage = () => (
     <LibraryPage
       likedSongs={likedSongs}
+      setLikedSongs={setLikedSongs}
       playHistory={playHistory}
       setPlayHistory={setPlayHistory}
       downloadedSongs={downloadedSongs}
@@ -6164,6 +6461,20 @@ function App() {
       onSaveAlbumAsPlaylist={saveAlbumAsPlaylist}
       onAddAlbumToPlaylist={addAlbumToExistingPlaylist}
       onDownloadAlbum={downloadArtistAlbum}
+      isArtistFollowed={isArtistFollowed(activeArtist)}
+      onToggleFollowArtist={
+        activeArtist && !isArtistPodcast
+          ? () =>
+            toggleFollowArtist({
+              name: artistOfficialInfo?.name || activeArtist,
+              avatar: artistOfficialInfo?.avatar || artistAlbums[0]?.cover || artistSongs[0]?.thumbnail || artistSongs[0]?.cover || '',
+              subtitle: artistOfficialInfo?.subtitle,
+              browseId: artistOfficialInfo?.browseId,
+            })
+          : undefined
+      }
+      isAlbumSaved={isAlbumSaved}
+      onToggleSaveAlbum={toggleSaveAlbum}
       artistFilter={artistFilter}
       setArtistFilter={setArtistFilter}
       isArtistLoading={isArtistLoading}
@@ -6385,6 +6696,7 @@ function App() {
         collabPlaylistId={collabPlaylistId}
         onlineUsers={onlineUsers}
         collabUserCache={collabUserCacheRef.current}
+        following={following}
       />
 
 
@@ -6434,116 +6746,247 @@ function App() {
             </div>
 
             <div className="library-pills">
-              <button className="library-pill">{t('playlists')}</button>
+              <button
+                type="button"
+                className={`library-pill ${librarySidebarFilter === 'playlists' ? 'active' : ''}`}
+                onClick={() => setLibrarySidebarFilter(prev => prev === 'playlists' ? 'all' : 'playlists')}
+              >
+                {t('playlists')}
+              </button>
+              <button
+                type="button"
+                className={`library-pill ${librarySidebarFilter === 'albums' ? 'active' : ''}`}
+                onClick={() => setLibrarySidebarFilter(prev => prev === 'albums' ? 'all' : 'albums')}
+              >
+                {t('discographyAlbums')}
+              </button>
+              <button
+                type="button"
+                className={`library-pill ${librarySidebarFilter === 'artists' ? 'active' : ''}`}
+                onClick={() => setLibrarySidebarFilter(prev => prev === 'artists' ? 'all' : 'artists')}
+              >
+                {t('libraryArtistsPill')}
+              </button>
             </div>
 
             <div className="library-list-container">
-              {/* Liked Songs Fixed Item */}
-              <button data-motion-target="liked-songs" className={`sidebar-list-item ${activePage === 'library' ? 'active' : ''}`} onClick={() => navigate('library')}>
-                <div className="sidebar-item-img" style={{ background: 'linear-gradient(135deg, var(--accent-primary), #2a2a2a)' }}>
-                  <Heart size={20} color="white" fill="white" />
-                </div>
-                <div className="sidebar-item-info">
-                  <div className="sidebar-item-title">{t('liked')}</div>
-                  <div className="sidebar-item-subtitle">{t('playlist')} • {likedSongs.length} {t('songs')}</div>
-                </div>
-              </button>
-
-              <button data-motion-target="offline-vault" className={`sidebar-list-item ${activePage === 'downloads' ? 'active' : ''}`} onClick={() => navigate('downloads')}>
-                <div className="sidebar-item-img" style={{ background: 'linear-gradient(135deg, #00c6ff, #0072ff)' }}>
-                  <FolderPlus size={20} color="white" />
-                </div>
-                <div className="sidebar-item-info">
-                  <div className="sidebar-item-title">{t('offlineVault')}</div>
-                  <div className="sidebar-item-subtitle">{downloadedSongs.length} {t('songsAvailable')}</div>
-                </div>
-              </button>
-
-
-              {/* Playlists */}
-              {playlists.filter(pl => pl.discordId === discordUser?.id || savedPlaylists.includes(pl.id) || pl.collaborators?.includes(discordUser?.id || '')).map(pl => (
-                <button key={pl.id} data-motion-target={`playlist:${pl.id}`} className={`sidebar-list-item ${(activePage === 'playlist-detail' && activePlaylistId === pl.id) ? 'active' : ''}`}
-                  onClick={() => {
-                    setActivePlaylistId(pl.id);
-                    navigate('playlist-detail', { playlistId: pl.id });
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setContextMenu(null);
-                    setPlaylistContextMenu({ x: e.clientX, y: e.clientY, playlist: pl });
-                  }}
-                  onDragOver={(e) => {
-                    if (draggedGlobalSong && pl.discordId === discordUser?.id) {
-                      e.preventDefault();
-                      setDragOverPlaylistId(pl.id);
-                    }
-                  }}
-                  onDragLeave={() => setDragOverPlaylistId(null)}
-                  onDrop={async () => {
-                    if (draggedGlobalSong && pl.discordId === discordUser?.id) {
-                      if (!pl.songs.some(s => s.id === draggedGlobalSong.id)) {
-                        const updated = { ...pl, songs: [...pl.songs, draggedGlobalSong] };
-                        if ((window as any).electronAPI) await (window as any).electronAPI.savePlaylist(updated);
-                        setPlaylists(prev => prev.map(p => p.id === pl.id ? updated : p));
-                        pulseMotionTarget(`playlist:${pl.id}`);
-                        showToast(t('toastAddedToPlaylist', { playlist: pl.name }), 'playlist');
-                      } else {
-                        showToast(t('toastAlreadyInPlaylist'), 'error');
-                      }
-                    }
-                    setDragOverPlaylistId(null);
-                    setDraggedGlobalSong(null);
-                  }}
-                  style={{
-                    border: dragOverPlaylistId === pl.id ? '2px dashed var(--accent-primary)' : '2px solid transparent',
-                    ...(dragOverPlaylistId === pl.id ? { background: 'rgba(255,255,255,0.1)' } : {}),
-                    boxSizing: 'border-box'
-                  }}
-                >
-                  <div className="sidebar-item-img">
-                    {isMixPlaylist(pl) ? (
-                      <img
-                        src={getMixPlaylistCover(pl, { songs: pl.songs, playHistory, likedSongs })}
-                        alt="cover"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px' }}
-                      />
-                    ) : pl.avatar ? (
-                      <img
-                        src={pl.avatar}
-                        alt="cover"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px' }}
-                        onError={(e) => {
-                          if (pl.songs.length > 0) {
-                            e.currentTarget.src = (getCleanThumbnail(pl.songs[0].thumbnail) || getHighResImage(pl.songs[0].cover));
-                          } else {
-                            e.currentTarget.style.display = 'none';
-                          }
-                        }}
-                      />
-                    ) : (
-                      pl.songs.length > 0 ? (
-                        <img src={(getCleanThumbnail(pl.songs[0].thumbnail) || getHighResImage(pl.songs[0].cover))} alt="cover" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px' }} />
-                      ) : (
-                        <Music size={24} color="var(--text-secondary)" />
-                      )
-                    )}
-                  </div>
-                  <div className="sidebar-item-info">
-                    <div className="sidebar-item-title">{pl.name}</div>
-                    <div className="sidebar-item-subtitle">{t('playlist')} • {pl.discordId === discordUser?.id ? (discordUser?.global_name || discordUser?.username || t('myProfile')) : (pl as any).authorName || 'Saved'}</div>
-                  </div>
-                  {pl.discordId !== discordUser?.id && (
-                    <div className="sidebar-item-actions" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
-                      <button style={{ background: 'transparent', border: 'none', padding: '0 4px', cursor: 'pointer', color: 'var(--text-secondary)' }} onMouseOver={e => e.currentTarget.style.color = '#ff5555'} onMouseOut={e => e.currentTarget.style.color = 'var(--text-secondary)'} title={t('removeFromLibrary')} onClick={(e) => {
-                        e.stopPropagation();
-                        setPlaylistToRemove(pl.id);
-                      }}>
-                        <X size={14} />
-                      </button>
+              {(librarySidebarFilter === 'all' || librarySidebarFilter === 'playlists') && (
+                <>
+                  {/* Liked Songs Fixed Item */}
+                  <button data-motion-target="liked-songs" className={`sidebar-list-item ${activePage === 'library' ? 'active' : ''}`} onClick={() => navigate('library')}>
+                    <div className="sidebar-item-img" style={{ background: 'linear-gradient(135deg, var(--accent-primary), #2a2a2a)' }}>
+                      <Heart size={20} color="white" fill="white" />
                     </div>
+                    <div className="sidebar-item-info">
+                      <div className="sidebar-item-title">{t('liked')}</div>
+                      <div className="sidebar-item-subtitle">{t('playlist')} • {likedSongs.length} {t('songs')}</div>
+                    </div>
+                  </button>
+
+                  <button data-motion-target="offline-vault" className={`sidebar-list-item ${activePage === 'downloads' ? 'active' : ''}`} onClick={() => navigate('downloads')}>
+                    <div className="sidebar-item-img" style={{ background: 'linear-gradient(135deg, #00c6ff, #0072ff)' }}>
+                      <FolderPlus size={20} color="white" />
+                    </div>
+                    <div className="sidebar-item-info">
+                      <div className="sidebar-item-title">{t('offlineVault')}</div>
+                      <div className="sidebar-item-subtitle">{downloadedSongs.length} {t('songsAvailable')}</div>
+                    </div>
+                  </button>
+
+
+                  {/* Playlists */}
+                  {playlists.filter(pl => pl.discordId === discordUser?.id || savedPlaylists.includes(pl.id) || pl.collaborators?.includes(discordUser?.id || '')).map(pl => (
+                    <button key={pl.id} data-motion-target={`playlist:${pl.id}`} className={`sidebar-list-item ${(activePage === 'playlist-detail' && activePlaylistId === pl.id) ? 'active' : ''}`}
+                      onClick={() => {
+                        setActivePlaylistId(pl.id);
+                        navigate('playlist-detail', { playlistId: pl.id });
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setContextMenu(null);
+                        setPlaylistContextMenu({ x: e.clientX, y: e.clientY, playlist: pl });
+                      }}
+                      onDragOver={(e) => {
+                        if (draggedGlobalSong && pl.discordId === discordUser?.id) {
+                          e.preventDefault();
+                          setDragOverPlaylistId(pl.id);
+                        }
+                      }}
+                      onDragLeave={() => setDragOverPlaylistId(null)}
+                      onDrop={async () => {
+                        if (draggedGlobalSong && pl.discordId === discordUser?.id) {
+                          if (!pl.songs.some(s => s.id === draggedGlobalSong.id)) {
+                            const updated = { ...pl, songs: [...pl.songs, draggedGlobalSong] };
+                            if ((window as any).electronAPI) await (window as any).electronAPI.savePlaylist(updated);
+                            setPlaylists(prev => prev.map(p => p.id === pl.id ? updated : p));
+                            pulseMotionTarget(`playlist:${pl.id}`);
+                            showToast(t('toastAddedToPlaylist', { playlist: pl.name }), 'playlist');
+                          } else {
+                            showToast(t('toastAlreadyInPlaylist'), 'error');
+                          }
+                        }
+                        setDragOverPlaylistId(null);
+                        setDraggedGlobalSong(null);
+                      }}
+                      style={{
+                        border: dragOverPlaylistId === pl.id ? '2px dashed var(--accent-primary)' : '2px solid transparent',
+                        ...(dragOverPlaylistId === pl.id ? { background: 'rgba(255,255,255,0.1)' } : {}),
+                        boxSizing: 'border-box'
+                      }}
+                    >
+                      <div className="sidebar-item-img">
+                        {isMixPlaylist(pl) ? (
+                          <img
+                            src={getMixPlaylistCover(pl, { songs: pl.songs, playHistory, likedSongs })}
+                            alt="cover"
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px' }}
+                          />
+                        ) : pl.avatar ? (
+                          <img
+                            src={pl.avatar}
+                            alt="cover"
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px' }}
+                            onError={(e) => {
+                              if (pl.songs.length > 0) {
+                                e.currentTarget.src = (getCleanThumbnail(pl.songs[0].thumbnail) || getHighResImage(pl.songs[0].cover));
+                              } else {
+                                e.currentTarget.style.display = 'none';
+                              }
+                            }}
+                          />
+                        ) : (
+                          pl.songs.length > 0 ? (
+                            <img src={(getCleanThumbnail(pl.songs[0].thumbnail) || getHighResImage(pl.songs[0].cover))} alt="cover" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px' }} />
+                          ) : (
+                            <Music size={24} color="var(--text-secondary)" />
+                          )
+                        )}
+                      </div>
+                      <div className="sidebar-item-info">
+                        <div className="sidebar-item-title">{pl.name}</div>
+                        <div className="sidebar-item-subtitle">{t('playlist')} • {pl.discordId === discordUser?.id ? (discordUser?.global_name || discordUser?.username || t('myProfile')) : (pl as any).authorName || 'Saved'}</div>
+                      </div>
+                      {pl.discordId !== discordUser?.id && (
+                        <div className="sidebar-item-actions" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
+                          <button style={{ background: 'transparent', border: 'none', padding: '0 4px', cursor: 'pointer', color: 'var(--text-secondary)' }} onMouseOver={e => e.currentTarget.style.color = '#ff5555'} onMouseOut={e => e.currentTarget.style.color = 'var(--text-secondary)'} title={t('removeFromLibrary')} onClick={(e) => {
+                            e.stopPropagation();
+                            setPlaylistToRemove(pl.id);
+                          }}>
+                            <X size={14} />
+                          </button>
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </>
+              )}
+
+              {/* Saved Albums */}
+              {(librarySidebarFilter === 'all' || librarySidebarFilter === 'albums') && (
+                <>
+                  {savedAlbums.map((album) => (
+                    <button
+                      key={`album-${album.id}`}
+                      className={`sidebar-list-item ${activePage === 'artist' && selectedArtistAlbum?.id === album.id ? 'active' : ''}`}
+                      onClick={() => {
+                        openArtistPage(album.artist);
+                        openArtistAlbum(album);
+                      }}
+                    >
+                      <div className="sidebar-item-img">
+                        {album.cover ? (
+                          <img
+                            src={getCleanThumbnail(album.cover) || getHighResImage(album.cover)}
+                            alt={album.name}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '4px' }}
+                          />
+                        ) : (
+                          <Disc3 size={20} color="var(--text-secondary)" />
+                        )}
+                      </div>
+                      <div className="sidebar-item-info">
+                        <div className="sidebar-item-title">{album.name}</div>
+                        <div className="sidebar-item-subtitle">{t('artistAlbumLabel')} • {album.artist}</div>
+                      </div>
+                      <div className="sidebar-item-actions" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          style={{ background: 'transparent', border: 'none', padding: '0 4px', cursor: 'pointer', color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center' }}
+                          onMouseOver={e => e.currentTarget.style.color = '#ff5555'}
+                          onMouseOut={e => e.currentTarget.style.color = 'var(--text-secondary)'}
+                          title={t('removeFromLibrary')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSaveAlbum(album);
+                          }}
+                        >
+                          <X size={14} />
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                  {librarySidebarFilter === 'albums' && savedAlbums.length === 0 && (
+                    <div className="dp-library-empty-hint">{t('noSavedAlbumsHint')}</div>
                   )}
-                </button>
-              ))}
+                </>
+              )}
+
+              {/* Followed Artists */}
+              {(librarySidebarFilter === 'all' || librarySidebarFilter === 'artists') && (
+                <>
+                  {followedArtists.map((artist) => (
+                    <button
+                      key={`artist-${artist.name.toLowerCase()}`}
+                      className={`sidebar-list-item ${activePage === 'artist' && !selectedArtistAlbum && activeArtist?.toLowerCase() === artist.name.toLowerCase() ? 'active' : ''}`}
+                      onClick={() => {
+                        closeArtistAlbum();
+                        openArtistPage(artist.name, undefined, undefined, {
+                          name: artist.name,
+                          avatar: artist.avatar || '',
+                          subtitle: artist.subtitle || '',
+                          browseId: artist.browseId,
+                        });
+                      }}
+                    >
+                      <div className="sidebar-item-img" style={{ borderRadius: '50%' }}>
+                        {artist.avatar ? (
+                          <img
+                            src={artist.avatar}
+                            alt={artist.name}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
+                          />
+                        ) : (
+                          <Mic2 size={18} color="var(--text-secondary)" />
+                        )}
+                      </div>
+                      <div className="sidebar-item-info">
+                        <div className="sidebar-item-title">{artist.name}</div>
+                        <div className="sidebar-item-subtitle">{t('artistPage')}</div>
+                      </div>
+                      <div className="sidebar-item-actions" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          style={{ background: 'transparent', border: 'none', padding: '0 4px', cursor: 'pointer', color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center' }}
+                          onMouseOver={e => e.currentTarget.style.color = '#ff5555'}
+                          onMouseOut={e => e.currentTarget.style.color = 'var(--text-secondary)'}
+                          title={t('removeFromLibrary')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFollowArtist({ name: artist.name });
+                          }}
+                        >
+                          <X size={14} />
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                  {librarySidebarFilter === 'artists' && followedArtists.length === 0 && (
+                    <div className="dp-library-empty-hint">{t('noFollowedArtistsHint')}</div>
+                  )}
+                </>
+              )}
             </div>
             {settings.theme === 'xmas' && <XmasSidebarTree />}
           </div>
@@ -7137,7 +7580,7 @@ function App() {
               )}
               {updateStatus !== 'none' && (
                 <button
-                  className={`update-badge ${updateStatus === 'downloaded' ? 'ready' : ''}`}
+                  className={`update-badge state-${updateStatus} ${updateStatus === 'downloaded' ? 'ready' : ''}`}
                   onClick={() => {
                     if (updateStatus === 'available') {
                       setUpdateStatus('downloading');
@@ -7147,13 +7590,26 @@ function App() {
                     }
                   }}
                   disabled={updateStatus === 'downloading'}
+                  title={updateInfo.version ? `v${updateInfo.version}` : undefined}
                 >
-                  <Download size={16} />
-                  <span>
-                    {updateStatus === 'available' ? t('updateAvailable') :
-                      updateStatus === 'downloading' ? `${t('updateDownloading')} (${updateProgress}%)` :
-                        updateStatus === 'error' ? 'Update Gagal' :
-                          t('updateReady')}
+                  {updateStatus === 'downloading' && (
+                    <span className="update-badge-fill" style={{ width: `${updateProgress}%` }} aria-hidden="true" />
+                  )}
+                  <span className="update-badge-content">
+                    {updateStatus === 'downloaded' ? (
+                      <span className="update-dot pulse" />
+                    ) : (
+                      <DownloadCloud size={15} className={updateStatus === 'downloading' ? 'update-icon-bounce' : undefined} />
+                    )}
+                    <span className="update-badge-label">
+                      {updateStatus === 'available'
+                        ? t('updateAvailable')
+                        : updateStatus === 'downloading'
+                          ? `${t('updateDownloading')} ${updateProgress}%`
+                          : updateStatus === 'error'
+                            ? 'Update Gagal'
+                            : t('updateReady')}
+                    </span>
                   </span>
                 </button>
               )}
@@ -7164,8 +7620,12 @@ function App() {
 
           {/* Page Router */}
           {activePage === 'home' && renderHomePage()}
-          {activePage === 'artist' && renderArtistPage()}
-          {activePage === 'profile' && renderProfilePage()}
+          {activePage === 'artist' && (
+            <React.Suspense fallback={null}>{renderArtistPage()}</React.Suspense>
+          )}
+          {activePage === 'profile' && (
+            <React.Suspense fallback={null}>{renderProfilePage()}</React.Suspense>
+          )}
           {activePage === 'sound-map' && (
             <div className="main-scroll" style={{ padding: '24px' }}>
               <React.Suspense fallback={null}>
@@ -7184,10 +7644,14 @@ function App() {
             </div>
           )}
           {activePage === 'library' && (
-            <div className="main-scroll">{renderLibraryPage()}</div>
+            <div className="main-scroll">
+              <React.Suspense fallback={null}>{renderLibraryPage()}</React.Suspense>
+            </div>
           )}
           {(activePage === 'playlist' || activePage === 'playlist-detail') && (
-            <div className="main-scroll">{renderPlaylistPage()}</div>
+            <div className="main-scroll">
+              <React.Suspense fallback={null}>{renderPlaylistPage()}</React.Suspense>
+            </div>
           )}
           {activePage === 'qa-review' && isLyricsQaAdmin && (
             <div className="main-scroll">
@@ -7217,10 +7681,14 @@ function App() {
             </div>
           )}
           {activePage === 'settings' && (
-            <div className="main-scroll">{renderSettingsPage()}</div>
+            <div className="main-scroll">
+              <React.Suspense fallback={null}>{renderSettingsPage()}</React.Suspense>
+            </div>
           )}
           {activePage === 'downloads' && (
-            <div className="main-scroll">{renderDownloadsPage()}</div>
+            <div className="main-scroll">
+              <React.Suspense fallback={null}>{renderDownloadsPage()}</React.Suspense>
+            </div>
           )}
 
           {/* BOTTOM PLAYER BAR */}
@@ -7442,41 +7910,46 @@ function App() {
         </React.Suspense>
       )}
 
-      <FullscreenPlayer
-        isOpen={isWidgetMode}
-        onClose={() => setIsWidgetMode(false)}
-        theme={settings.theme || 'default'}
-        disableAnimations={Boolean(settings?.performance?.disableAnimations)}
-        reducedGpu={Boolean(settings?.performance?.reducedGpuEffects)}
-        currentSong={currentSong}
-        isPlaying={isPlaying}
-        progress={progress}
-        duration={duration}
-        isShuffled={isShuffled}
-        loopMode={loopMode}
-        showWidgetOverlay={showWidgetOverlay}
-        setShowWidgetOverlay={setShowWidgetOverlay}
-        lyricsData={lyricsData}
-        lyricsContributor={lyricsContributor}
-        plainLyrics={plainLyrics}
-        lyricsOffset={lyricsOffset}
-        updateAndSaveLyricsOffset={updateAndSaveLyricsOffset}
-        showRomanized={showRomanized}
-        setShowRomanized={setShowRomanized}
-        widgetLyricsRef={widgetLyricsRef}
-        handleUserScroll={handleUserScroll}
-        jumpToLyric={jumpToLyric}
-        isLiked={isLiked}
-        toggleLike={toggleLike}
-        toggleShuffle={toggleShuffle}
-        togglePlay={togglePlay}
-        handlePrev={handlePrev}
-        handleNext={handleNext}
-        toggleLoopMode={toggleLoopMode}
-        handleSeek={handleSeek}
-        formatTime={formatTime}
-        t={t}
-      />
+      {(isWidgetMode || hasOpenedFullscreenRef.current) && (
+        <React.Suspense fallback={null}>
+          <FullscreenPlayer
+            isOpen={isWidgetMode}
+            onClose={() => setIsWidgetMode(false)}
+            theme={settings.theme || 'default'}
+            disableAnimations={Boolean(settings?.performance?.disableAnimations)}
+            reducedGpu={Boolean(settings?.performance?.reducedGpuEffects)}
+            currentSong={currentSong}
+            isPlaying={isPlaying}
+            progress={progress}
+            duration={duration}
+            isShuffled={isShuffled}
+            loopMode={loopMode}
+            showWidgetOverlay={showWidgetOverlay}
+            setShowWidgetOverlay={setShowWidgetOverlay}
+            lyricsData={lyricsData}
+            lyricsContributor={lyricsContributor}
+            plainLyrics={plainLyrics}
+            lyricsOffset={lyricsOffset}
+            updateAndSaveLyricsOffset={updateAndSaveLyricsOffset}
+            showRomanized={showRomanized}
+            setShowRomanized={setShowRomanized}
+            widgetLyricsRef={widgetLyricsRef}
+            handleUserScroll={handleUserScroll}
+            jumpToLyric={jumpToLyric}
+            isLiked={isLiked}
+            toggleLike={toggleLike}
+            toggleShuffle={toggleShuffle}
+            togglePlay={togglePlay}
+            handlePrev={handlePrev}
+            handleNext={handleNext}
+            toggleLoopMode={toggleLoopMode}
+            handleSeek={handleSeek}
+            formatTime={formatTime}
+            openArtistPage={openArtistPage}
+            t={t}
+          />
+        </React.Suspense>
+      )}
       {contextMenu && (() => {
         const isQueueMenu = contextMenu.mode === 'queue';
         const left = Math.max(10, Math.min(contextMenu.x, window.innerWidth - 230));
@@ -7517,6 +7990,26 @@ function App() {
                 }}>
                   <Repeat1 size={16} /> {t('repeatOneMore')}
                 </div>
+                {(() => {
+                  const rawArtist = String(contextMenu.song?.artist || '').trim();
+                  if (!rawArtist || /^unknown(\s+artist)?$/i.test(rawArtist)) return null;
+                  const primaryArtist = rawArtist.split(/\s*,\s*/)[0]?.trim() || rawArtist;
+                  return (
+                    <div
+                      className="context-menu-item"
+                      onClick={() => {
+                        if (contextMenu.song.isPodcast) {
+                          openArtistPage(`${rawArtist} ${contextMenu.song.title}__podcast__`, contextMenu.song.podcastId || contextMenu.song.id, contextMenu.song.feedUrl);
+                        } else {
+                          openArtistPage(primaryArtist);
+                        }
+                        setContextMenu(null);
+                      }}
+                    >
+                      <Mic2 size={16} /> {t('goToArtist')}
+                    </div>
+                  );
+                })()}
               </>
             ) : (
               <>
@@ -7581,6 +8074,26 @@ function App() {
                     <DownloadCloud size={16} /> {t('downloadSong')}
                   </div>
                 )}
+                {(() => {
+                  const rawArtist = String(contextMenu.song?.artist || '').trim();
+                  if (!rawArtist || /^unknown(\s+artist)?$/i.test(rawArtist)) return null;
+                  const primaryArtist = rawArtist.split(/\s*,\s*/)[0]?.trim() || rawArtist;
+                  return (
+                    <div
+                      className="context-menu-item"
+                      onClick={() => {
+                        if (contextMenu.song.isPodcast) {
+                          openArtistPage(`${rawArtist} ${contextMenu.song.title}__podcast__`, contextMenu.song.podcastId || contextMenu.song.id, contextMenu.song.feedUrl);
+                        } else {
+                          openArtistPage(primaryArtist);
+                        }
+                        setContextMenu(null);
+                      }}
+                    >
+                      <Mic2 size={16} /> {t('goToArtist')}
+                    </div>
+                  );
+                })()}
               </>
             )}
           </div>
@@ -7746,164 +8259,203 @@ function App() {
       </React.Suspense>
 
       {/* Command Palette (Ctrl+K) */}
-      <CommandPalette
-        isOpen={showCommandPalette}
-        onClose={() => setShowCommandPalette(false)}
-        t={t}
-        playlists={playlists}
-        madeForYouPlaylists={madeForYouPlaylists}
-        playHistory={playHistory}
-        likedSongs={likedSongs}
-        onPlaySong={(song) => playSingleSong(song)}
-        onOpenPlaylist={(pl) => {
-          if (pl.isTemporary) openMadeForYouPlaylist(pl);
-          else navigate('playlist-detail', { playlistId: pl.id });
-        }}
-        onSearchQuery={(q) => {
-          setSearchQuery(q);
-          setShowSuggestions(true);
-          navigate('home');
-          setTimeout(() => searchInputRef.current?.focus(), 60);
-        }}
-        actions={[
-          {
-            id: 'act-play-pause',
-            category: t('cmdCatActions'),
-            title: isPlaying ? t('btnPause') : t('btnPlay'),
-            subtitle: currentSong ? `${currentSong.title} — ${currentSong.artist}` : undefined,
-            icon: isPlaying ? <Pause size={16} /> : <Play size={16} />,
-            onSelect: () => togglePlay(),
-          },
-          {
-            id: 'act-next',
-            category: t('cmdCatActions'),
-            title: t('btnNext'),
-            icon: <SkipForward size={16} />,
-            onSelect: () => handleNext(),
-          },
-          {
-            id: 'act-prev',
-            category: t('cmdCatActions'),
-            title: t('btnPrevious'),
-            icon: <SkipBack size={16} />,
-            onSelect: () => handlePrev(),
-          },
-          {
-            id: 'act-shuffle',
-            category: t('cmdCatActions'),
-            title: t('btnShuffle'),
-            icon: <Shuffle size={16} />,
-            onSelect: () => toggleShuffle(),
-          },
-          {
-            id: 'act-repeat',
-            category: t('cmdCatActions'),
-            title: loopMode === 'all' ? t('loopPlaylist') : loopMode === 'one' ? t('loopOne') : t('loopOff'),
-            icon: <Repeat size={16} />,
-            onSelect: () => toggleLoopMode(),
-          },
-          {
-            id: 'act-theater',
-            category: t('cmdCatActions'),
-            title: t('btnFullscreen'),
-            icon: <Maximize2 size={16} />,
-            onSelect: () => setIsWidgetMode(true),
-          },
-          {
-            id: 'act-nav-home',
-            category: t('cmdCatActions'),
-            title: t('home'),
-            icon: <Home size={16} />,
-            onSelect: () => goHome(),
-          },
-          {
-            id: 'act-nav-library',
-            category: t('cmdCatActions'),
-            title: t('yourLibrary'),
-            icon: <Library size={16} />,
-            onSelect: () => navigate('library'),
-          },
-          {
-            id: 'act-nav-soundmap',
-            category: t('cmdCatActions'),
-            title: t('soundMap') || 'Sound Map',
-            icon: <MapIcon size={16} />,
-            onSelect: () => navigate('sound-map'),
-          },
-          {
-            id: 'act-nav-downloads',
-            category: t('cmdCatActions'),
-            title: t('downloads'),
-            icon: <Download size={16} />,
-            onSelect: () => navigate('downloads'),
-          },
-          {
-            id: 'act-nav-settings',
-            category: t('cmdCatActions'),
-            title: t('settings'),
-            icon: <Settings size={16} />,
-            onSelect: () => navigate('settings'),
-          },
-          {
-            id: 'act-theme-default',
-            category: t('themeDisplay'),
-            title: `${t('themeDisplay')}: ${t('themeDefault')}`,
-            icon: <Paintbrush size={16} />,
-            onSelect: () => {
-              const next = { ...settings, theme: 'default' };
-              setSettings(next);
-              localStorage.setItem('donpollo_settings', JSON.stringify(next));
-            },
-          },
-          {
-            id: 'act-theme-minimalist',
-            category: t('themeDisplay'),
-            title: `${t('themeDisplay')}: ${t('themeMinimalist')}`,
-            icon: <Paintbrush size={16} />,
-            onSelect: () => {
-              const next = { ...settings, theme: 'minimalist' };
-              setSettings(next);
-              localStorage.setItem('donpollo_settings', JSON.stringify(next));
-            },
-          },
-          {
-            id: 'act-theme-vibrant',
-            category: t('themeDisplay'),
-            title: `${t('themeDisplay')}: ${t('themeVibrant')}`,
-            icon: <Paintbrush size={16} />,
-            onSelect: () => {
-              const next = { ...settings, theme: 'vibrant' };
-              setSettings(next);
-              localStorage.setItem('donpollo_settings', JSON.stringify(next));
-            },
-          },
-          {
-            id: 'act-theme-xmas',
-            category: t('themeDisplay'),
-            title: `${t('themeDisplay')}: ${t('themeXmas')}`,
-            icon: <Snowflake size={16} />,
-            onSelect: () => {
-              const next = { ...settings, theme: 'xmas' };
-              setSettings(next);
-              localStorage.setItem('donpollo_settings', JSON.stringify(next));
-            },
-          },
-        ]}
-      />
+      {showCommandPalette && (
+        <React.Suspense fallback={null}>
+          <CommandPalette
+            isOpen={showCommandPalette}
+            onClose={() => setShowCommandPalette(false)}
+            t={t}
+            playlists={playlists}
+            madeForYouPlaylists={madeForYouPlaylists}
+            playHistory={playHistory}
+            likedSongs={likedSongs}
+            onPlaySong={(song) => playSingleSong(song)}
+            onOpenPlaylist={(pl) => {
+              if (pl.isTemporary) openMadeForYouPlaylist(pl);
+              else navigate('playlist-detail', { playlistId: pl.id });
+            }}
+            onSearchQuery={(q) => {
+              setSearchQuery(q);
+              setShowSuggestions(true);
+              navigate('home');
+              setTimeout(() => searchInputRef.current?.focus(), 60);
+            }}
+            actions={[
+              {
+                id: 'act-play-pause',
+                category: t('cmdCatActions'),
+                title: isPlaying ? t('btnPause') : t('btnPlay'),
+                subtitle: currentSong ? `${currentSong.title} — ${currentSong.artist}` : undefined,
+                icon: isPlaying ? <Pause size={16} /> : <Play size={16} />,
+                onSelect: () => togglePlay(),
+              },
+              {
+                id: 'act-next',
+                category: t('cmdCatActions'),
+                title: t('btnNext'),
+                icon: <SkipForward size={16} />,
+                onSelect: () => handleNext(),
+              },
+              {
+                id: 'act-prev',
+                category: t('cmdCatActions'),
+                title: t('btnPrevious'),
+                icon: <SkipBack size={16} />,
+                onSelect: () => handlePrev(),
+              },
+              {
+                id: 'act-shuffle',
+                category: t('cmdCatActions'),
+                title: t('btnShuffle'),
+                icon: <Shuffle size={16} />,
+                onSelect: () => toggleShuffle(),
+              },
+              {
+                id: 'act-repeat',
+                category: t('cmdCatActions'),
+                title: loopMode === 'all' ? t('loopPlaylist') : loopMode === 'one' ? t('loopOne') : t('loopOff'),
+                icon: <Repeat size={16} />,
+                onSelect: () => toggleLoopMode(),
+              },
+              {
+                id: 'act-theater',
+                category: t('cmdCatActions'),
+                title: t('btnFullscreen'),
+                icon: <Maximize2 size={16} />,
+                onSelect: () => setIsWidgetMode(true),
+              },
+              {
+                id: 'act-nav-home',
+                category: t('cmdCatActions'),
+                title: t('home'),
+                icon: <Home size={16} />,
+                onSelect: () => goHome(),
+              },
+              {
+                id: 'act-nav-library',
+                category: t('cmdCatActions'),
+                title: t('yourLibrary'),
+                icon: <Library size={16} />,
+                onSelect: () => navigate('library'),
+              },
+              {
+                id: 'act-nav-soundmap',
+                category: t('cmdCatActions'),
+                title: t('soundMap') || 'Sound Map',
+                icon: <MapIcon size={16} />,
+                onSelect: () => navigate('sound-map'),
+              },
+              {
+                id: 'act-nav-downloads',
+                category: t('cmdCatActions'),
+                title: t('downloads'),
+                icon: <Download size={16} />,
+                onSelect: () => navigate('downloads'),
+              },
+              {
+                id: 'act-nav-settings',
+                category: t('cmdCatActions'),
+                title: t('settings'),
+                icon: <Settings size={16} />,
+                onSelect: () => navigate('settings'),
+              },
+              {
+                id: 'act-theme-default',
+                category: t('themeDisplay'),
+                title: `${t('themeDisplay')}: ${t('themeDefault')}`,
+                icon: <Paintbrush size={16} />,
+                onSelect: () => {
+                  const next = { ...settings, theme: 'default' };
+                  setSettings(next);
+                  localStorage.setItem('donpollo_settings', JSON.stringify(next));
+                },
+              },
+              {
+                id: 'act-theme-minimalist',
+                category: t('themeDisplay'),
+                title: `${t('themeDisplay')}: ${t('themeMinimalist')}`,
+                icon: <Paintbrush size={16} />,
+                onSelect: () => {
+                  const next = { ...settings, theme: 'minimalist' };
+                  setSettings(next);
+                  localStorage.setItem('donpollo_settings', JSON.stringify(next));
+                },
+              },
+              {
+                id: 'act-theme-vibrant',
+                category: t('themeDisplay'),
+                title: `${t('themeDisplay')}: ${t('themeVibrant')}`,
+                icon: <Paintbrush size={16} />,
+                onSelect: () => {
+                  const next = { ...settings, theme: 'vibrant' };
+                  setSettings(next);
+                  localStorage.setItem('donpollo_settings', JSON.stringify(next));
+                },
+              },
+              {
+                id: 'act-theme-xmas',
+                category: t('themeDisplay'),
+                title: `${t('themeDisplay')}: ${t('themeXmas')}`,
+                icon: <Snowflake size={16} />,
+                onSelect: () => {
+                  const next = { ...settings, theme: 'xmas' };
+                  setSettings(next);
+                  localStorage.setItem('donpollo_settings', JSON.stringify(next));
+                },
+              },
+            ]}
+          />
+        </React.Suspense>
+      )}
 
-      {/* Live Party Chat & Floating Emoji Reactions (Listen Along) */}
+      {/* Live Party Chat & Smart Party Controls (Listen Along) */}
       {(() => {
         const isHostingParty = !!(discordUser && onlineUsers.some(u => u.partyId === discordUser.id));
         const effectivePartyId = activePartyId || (isHostingParty ? discordUser!.id : null);
+        if (!effectivePartyId) return null;
+        const isPartyHost = !isGuest && !!discordUser && effectivePartyId === discordUser.id;
+        const memberIds = new Set<string>([effectivePartyId]);
+        onlineUsers.forEach((u: any) => {
+          if (u.partyId === effectivePartyId || u.discordId === effectivePartyId) {
+            if (u.discordId) memberIds.add(String(u.discordId));
+          }
+        });
+        if (discordUser?.id) memberIds.add(String(discordUser.id));
         const partyUser = discordUser
           ? { id: discordUser.id, name: discordUser.global_name || discordUser.username, avatar: getDiscordAvatar(discordUser) }
           : null;
+        const handleManualPartyResync = async () => {
+          const api = (window as any).electronAPI;
+          if (!api?.getPartyState || !audioRef.current) return;
+          setPartySyncStatus('syncing');
+          try {
+            const hs = await api.getPartyState(effectivePartyId);
+            if (hs && typeof hs.currentTime === 'number') {
+              audioRef.current.currentTime = hs.currentTime;
+              audioRef.current.playbackRate = 1.0;
+              setProgress(hs.currentTime);
+            }
+          } finally {
+            setPartySyncStatus('synced');
+          }
+        };
         return (
-          <PartyChatOverlay
-            partyId={effectivePartyId}
-            currentUser={partyUser}
-            t={t}
-          />
+          <React.Suspense fallback={null}>
+            <PartyChatOverlay
+              partyId={effectivePartyId}
+              currentUser={partyUser}
+              currentSong={currentSong}
+              isHost={isPartyHost}
+              partyMemberCount={memberIds.size}
+              syncStatus={partySyncStatus}
+              onVoteSkipReached={() => handleNext()}
+              onManualResync={handleManualPartyResync}
+              isLiked={isLiked}
+              onToggleLike={toggleLike}
+              onAddToPlaylist={setAddToPlaylistSong}
+              t={t}
+            />
+          </React.Suspense>
         );
       })()}
     </div>

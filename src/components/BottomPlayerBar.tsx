@@ -423,7 +423,19 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
           </button>
         )}
         <button className="chat-btn" onClick={() => setIsWidgetMode(true)} title={t('btnFullscreen')}><Maximize2 size={16} /></button>
-        <div className="player-volume-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: '16px' }} title={t('btnVolume')}>
+        <div
+          className="player-volume-container"
+          style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: '16px' }}
+          title={t('btnVolume')}
+          onWheel={(e) => {
+            e.preventDefault();
+            const delta = e.deltaY < 0 ? 0.05 : -0.05;
+            const base = isMuted ? 0 : volume;
+            const nextVol = Math.min(1, Math.max(0, Math.round((base + delta) * 100) / 100));
+            setVolume(nextVol);
+            if (nextVol > 0 && isMuted) setIsMuted(false);
+          }}
+        >
           <button
             className="chat-btn"
             onClick={(e) => {

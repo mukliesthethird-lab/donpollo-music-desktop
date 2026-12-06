@@ -17,7 +17,19 @@ import {
 declare const __APP_VERSION__: string;
 
 interface SettingsPageProps {
-  updateInfo: { available: boolean; downloading: boolean; progress: number; ready: boolean; error: string; isChecking?: boolean; checkMsg?: string };
+  updateInfo: {
+    available: boolean;
+    downloading: boolean;
+    progress: number;
+    ready: boolean;
+    error: string;
+    version?: string;
+    transferred?: number;
+    total?: number;
+    bytesPerSecond?: number;
+    isChecking?: boolean;
+    checkMsg?: string;
+  };
   setUpdateInfo: React.Dispatch<React.SetStateAction<any>>;
   settings: any;
   setSettings: React.Dispatch<React.SetStateAction<any>>;
@@ -215,39 +227,87 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     </div>
 
     {updateInfo.available && (
-      <div className="settings-section" style={{ background: 'rgba(35, 165, 89, 0.1)', border: '1px solid rgba(35, 165, 89, 0.3)' }}>
-        <div className="settings-section-title" style={{ color: '#23a559' }}>
-          <DownloadCloud size={20} style={{ marginRight: 8 }} /> {t('updateSectionTitle')}
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
-          <div style={{ color: 'var(--text-secondary)' }}>
-            {updateInfo.error ? (
-              <span style={{ color: '#f23f43' }}>Error: {updateInfo.error}</span>
-            ) : updateInfo.ready ? (
-              t('updateReadyMsg')
-            ) : updateInfo.downloading ? (
-              `${t('downloadingUpdateMsg')} ${Math.round(updateInfo.progress)}%`
-            ) : (
-              t('updateAvailableMsg')
-            )}
+      <div className={`settings-section update-card ${updateInfo.ready ? 'is-ready' : updateInfo.error ? 'is-error' : 'is-active'}`}>
+        <div className="update-card-top">
+          <div className="update-card-heading">
+            <div className="update-card-icon-badge">
+              {updateInfo.ready ? (
+                <Check size={18} />
+              ) : (
+                <DownloadCloud size={18} className={updateInfo.downloading ? 'update-icon-bounce' : undefined} />
+              )}
+            </div>
+            <div>
+              <div className="update-card-title-row">
+                <span className="update-card-title">{t('updateSectionTitle')}</span>
+                {updateInfo.version && (
+                  <span className="update-version-pill">v{updateInfo.version}</span>
+                )}
+              </div>
+              <div className="update-card-subtitle">
+                {updateInfo.error ? (
+                  <span style={{ color: '#f87171' }}>Error: {updateInfo.error}</span>
+                ) : updateInfo.ready ? (
+                  t('updateReadyMsg')
+                ) : updateInfo.downloading ? (
+                  `${t('downloadingUpdateMsg')} ${Math.round(updateInfo.progress)}%`
+                ) : (
+                  t('updateAvailableMsg')
+                )}
+              </div>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '8px' }}>
-            {updateInfo.downloading ? (
-              <div style={{ width: 100, height: 6, background: 'rgba(255,255,255,0.1)', borderRadius: 3, overflow: 'hidden' }}>
-                <div style={{ width: `${updateInfo.progress}%`, height: '100%', background: '#23a559', transition: 'width 0.2s' }} />
-              </div>
-            ) : updateInfo.ready ? (
-              <button className="btn-primary" style={{ background: '#23a559' }} onClick={() => (window as any).electronAPI.installUpdate()}>
-                {t('restartApp')}
+          <div className="update-card-actions">
+            {updateInfo.ready ? (
+              <button
+                className="btn-primary update-restart-btn"
+                onClick={() => (window as any).electronAPI.installUpdate()}
+              >
+                <RefreshCw size={15} />
+                <span>{t('updateReady')}</span>
               </button>
-            ) : (
-              <button className="btn-primary" onClick={() => { (window as any).electronAPI.downloadUpdate(); setUpdateInfo((prev: any) => ({ ...prev, downloading: true })); }}>
+            ) : !updateInfo.downloading ? (
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  (window as any).electronAPI.downloadUpdate();
+                  setUpdateInfo((prev: any) => ({ ...prev, downloading: true }));
+                }}
+              >
+                <DownloadCloud size={15} style={{ marginRight: 6 }} />
                 {t('downloadNow')}
               </button>
+            ) : (
+              <span className="update-pct-pill">{Math.round(updateInfo.progress)}%</span>
             )}
           </div>
         </div>
+
+        {(updateInfo.downloading || updateInfo.ready) && (
+          <div className="update-progress-wrap">
+            <div className="update-progress-track">
+              <div
+                className={`update-progress-bar ${updateInfo.ready ? 'is-complete' : ''}`}
+                style={{ width: `${updateInfo.ready ? 100 : Math.min(100, Math.max(0, updateInfo.progress))}%` }}
+              />
+            </div>
+            {updateInfo.downloading && (updateInfo.total || updateInfo.bytesPerSecond) && (
+              <div className="update-progress-meta">
+                <span>
+                  {updateInfo.total
+                    ? `${((updateInfo.transferred || 0) / 1048576).toFixed(1)} / ${(updateInfo.total / 1048576).toFixed(1)} MB`
+                    : ''}
+                </span>
+                <span>
+                  {updateInfo.bytesPerSecond
+                    ? `${(updateInfo.bytesPerSecond / 1048576).toFixed(1)} MB/s`
+                    : ''}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     )}
 

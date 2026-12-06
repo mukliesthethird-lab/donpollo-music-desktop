@@ -36,6 +36,7 @@ interface FullscreenPlayerProps {
   toggleLoopMode: () => void;
   handleSeek: (e: React.MouseEvent<HTMLDivElement>) => void;
   formatTime: (sec: number) => string;
+  openArtistPage?: (artist: string, podcastId?: string, feedUrl?: string) => void;
   theme?: string;
   disableAnimations?: boolean;
   reducedGpu?: boolean;
@@ -72,6 +73,7 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
   toggleLoopMode,
   handleSeek,
   formatTime,
+  openArtistPage,
   theme,
   disableAnimations,
   reducedGpu,
@@ -296,7 +298,54 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
 
             <div key={currentSong?.id || 'fs-empty'} className="fs-info">
               <div className="fs-title" title={currentSong ? currentSong.title : ""}>{currentSong ? currentSong.title : "No Music Playing"}</div>
-              <div className="fs-artist">{currentSong ? currentSong.artist : 'Select a song'}</div>
+              <div className="fs-artist">
+                {(() => {
+                  if (!currentSong) return 'Select a song';
+                  const rawArtist = String(currentSong.artist || '').trim();
+                  if (!rawArtist || /^unknown(\s+artist)?$/i.test(rawArtist) || !openArtistPage) {
+                    return rawArtist || 'Select a song';
+                  }
+                  if (currentSong.isPodcast) {
+                    return (
+                      <span
+                        className="fs-artist-link"
+                        onClick={() => {
+                          onClose();
+                          openArtistPage(`${rawArtist} ${currentSong.title}__podcast__`, currentSong.podcastId || currentSong.id, currentSong.feedUrl);
+                        }}
+                      >
+                        {rawArtist}
+                      </span>
+                    );
+                  }
+                  const artists = rawArtist.split(/\s*,\s*/).filter(Boolean);
+                  return artists.map((name, i) => (
+                    <React.Fragment key={`${name}-${i}`}>
+                      {i > 0 && ', '}
+                      <span
+                        className="fs-artist-link"
+                        onClick={() => {
+                          onClose();
+                          openArtistPage(name);
+                        }}
+                      >
+                        {name}
+                      </span>
+                    </React.Fragment>
+                  ));
+                })()}
+              </div>
+              {(() => {
+                const addedByName = currentSong?.addedBy?.name || currentSong?.addedBy?.username;
+                const addedByAvatar = currentSong?.addedBy?.avatarUrl || currentSong?.addedBy?.avatar;
+                if (!addedByName || addedByName === 'undefined') return null;
+                return (
+                  <div className="fs-added-by">
+                    {addedByAvatar && <img src={addedByAvatar} alt="" className="fs-added-by-avatar" />}
+                    <span>by {addedByName}</span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

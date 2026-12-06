@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ListMusic, Play, Users, Share2, Download, DownloadCloud, FolderPlus,
   RefreshCw, Loader2, Heart, Plus, Trash2, Check, Music, FileText, Film
@@ -8,6 +8,13 @@ import { VIBE_CONFIGS, type VibeType } from '../utils/vibeRecommendation';
 import { getMixPlaylistCover, isMixPlaylist } from '../utils/spotifyMixCover';
 import { getCleanThumbnail, getHighResImage, applyDragGhost, type Playlist, type DiscordUser, type Page } from '../utils/mediaHelpers';
 import { pulseMotionClass } from '../utils/actionMotion';
+import { TrackListToolbar } from '../components/TrackListToolbar';
+import {
+  filterAndSortSongs,
+  findDuplicateSongs,
+  removeSongsByIndices,
+  type PlaylistSortMode,
+} from '../utils/playlistUtils';
 
 interface PlaylistPageProps {
   activePage: Page;
@@ -87,6 +94,19 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
   showToast, playlistSearchQuery, setPlaylistSearchQuery, playlistSearchResults,
   isPlaylistSearching, handlePlaylistSearch, setPlaylistContextMenu, API_BASE_URL, t
 }) => {
+    const [trackFilterQuery, setTrackFilterQuery] = useState('');
+    const [trackSortBy, setTrackSortBy] = useState<PlaylistSortMode>('default');
+
+    useEffect(() => {
+      setTrackFilterQuery('');
+      setTrackSortBy('default');
+    }, [activePlaylistId]);
+
+    const downloadedIds = useMemo(
+      () => new Set(downloadedSongs.map((d: any) => String(d?.id || '')).filter(Boolean)),
+      [downloadedSongs]
+    );
+
     if (activePage === 'playlist-detail' && activePlaylistId) {
       const pl =
         playlists.find(p => p.id === activePlaylistId) ||
@@ -100,6 +120,24 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
       const effectiveSongs = isAlgorithmic
         ? deduplicateTracks(pl.songs.map((s: any) => formatTrackLikeSpotify(s)), 3)
         : pl.songs;
+      const isDefaultOrder = !trackFilterQuery.trim() && trackSortBy === 'default';
+      const filteredItems = filterAndSortSongs(effectiveSongs, {
+        query: trackFilterQuery,
+        sortBy: trackSortBy,
+        downloadedIds,
+      });
+      const visibleSongs = filteredItems.map((item) => item.song);
+      const duplicateGroups = canEditSongs ? findDuplicateSongs(pl.songs) : [];
+
+      const handleRemoveDuplicates = async (indicesToRemove: Set<number>) => {
+        const cleaned = removeSongsByIndices(pl.songs, indicesToRemove);
+        const updated = { ...pl, songs: cleaned };
+        if ((window as any).electronAPI) {
+          await (window as any).electronAPI.savePlaylist(updated);
+        }
+        setPlaylists((prev) => prev.map((p) => (p.id === pl.id ? updated : p)));
+        showToast(t('duplicatesRemovedToast', { count: String(indicesToRemove.size) }), 'success');
+      };
       return (
         <div className="page-content">
           <div className="page-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: '16px' }}>
@@ -198,10 +236,18 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                               {t('madeForYou')} • {t('temporaryMix')}
                             </span>
                           </div>
-                        ) : (
+                        ) : (() => {
+                          const ownerAvatar = (pl as any).authorAvatar || (
+                            isMyPlaylist && discordUser
+                              ? (discordUser.avatar
+                                  ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.${String(discordUser.avatar).startsWith('a_') ? 'gif' : 'png'}`
+                                  : getDefaultDiscordAvatar(discordUser.id, discordUser.username))
+                              : null
+                          );
+                          return (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => { if (pl.discordId) { setActiveProfileId(pl.discordId); setActivePage('profile'); } }}>
-                            {(pl as any).authorAvatar ? (
-                              <img src={(pl as any).authorAvatar} alt="avatar" style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                            {ownerAvatar ? (
+                              <img src={ownerAvatar} alt="avatar" style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
                             ) : (
                               <div className="user-avatar" style={{ width: '24px', height: '24px', fontSize: '10px', flexShrink: 0 }}>
                                 {((pl as any).authorName || discordUser?.global_name || discordUser?.username || 'U').charAt(0).toUpperCase()}
@@ -211,14 +257,15 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                               {isMyPlaylist ? (discordUser?.global_name || discordUser?.username) : ((pl as any).authorName || 'User')}
                             </span>
                           </div>
-                        )}
+                          );
+                        })()}
                         <span style={{ color: 'var(--text-muted)' }}>•</span>
                         <p className="page-subtitle" style={{ margin: 0, whiteSpace: 'nowrap' }}>{effectiveSongs.length} {t('songs')}</p>
 
                         {discordUser && discordUser.id === pl.discordId && (() => {
                           const isPublicPl = !(pl as any).isPrivate && pl.privacy !== 'private';
                           return (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', background: 'rgba(255,255,255,0.05)', padding: '4px 12px', borderRadius: '20px', whiteSpace: 'nowrap', flexShrink: 0 }} onClick={async () => {
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', padding: '4px 2px', whiteSpace: 'nowrap', flexShrink: 0 }} onClick={async () => {
                               const nextPrivate = isPublicPl;
                               const updated = { ...pl, isPrivate: nextPrivate, privacy: nextPrivate ? 'private' : 'public' };
                               setPlaylists(prev => {
@@ -233,8 +280,8 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                                 await (window as any).electronAPI.savePlaylist(updated);
                               }
                             }}>
-                              <div style={{ width: '30px', height: '16px', background: isPublicPl ? 'var(--accent-primary)' : 'rgba(255,255,255,0.2)', borderRadius: '10px', position: 'relative', transition: 'all 0.2s' }}>
-                                <div style={{ width: '12px', height: '12px', background: isPublicPl ? '#000' : '#fff', borderRadius: '50%', position: 'absolute', top: '2px', left: isPublicPl ? '16px' : '2px', transition: 'all 0.2s' }} />
+                              <div style={{ width: '30px', height: '16px', background: isPublicPl ? 'var(--accent-primary)' : 'rgba(255,255,255,0.2)', borderRadius: '10px', position: 'relative', transition: 'background-color 0.2s' }}>
+                                <div style={{ width: '12px', height: '12px', background: '#fff', borderRadius: '50%', position: 'absolute', top: '2px', left: isPublicPl ? '16px' : '2px', transition: 'left 0.2s' }} />
                               </div>
                               <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>{isPublicPl ? t('isPublic') : t('isPrivate')}</span>
                             </div>
@@ -252,8 +299,8 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
               </div>
             </div>
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', width: '100%' }}>
-              {effectiveSongs.length > 0 && (
-                <button className="btn-primary" onClick={() => startPlayingFromList(effectiveSongs, 0)}>
+              {visibleSongs.length > 0 && (
+                <button className="btn-primary" onClick={() => startPlayingFromList(visibleSongs, 0)}>
                   <Play size={16} fill="currentColor" /> {t('playAll')}
                 </button>
               )}
@@ -358,136 +405,161 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
               </div>
             </div>
           ) : effectiveSongs.length > 0 ? (
-            <div className="library-list">
-              {effectiveSongs.map((song, i) => (
-                <div key={i} className={`library-item ${currentSong?.id === song.id ? 'playing' : ''}`} onContextMenu={(e) => handleContextMenu(e, song)}
-                  draggable={true}
-                  onDragStart={(e) => {
-                    setDraggedPlaylistSongIdx(i);
-                    setDraggedGlobalSong(song);
-                    applyDragGhost(e, song);
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (canEditSongs) setDragOverPlaylistSongIdx(i);
-                  }}
-                  onDragLeave={() => setDragOverPlaylistSongIdx(null)}
-                  onDrop={async (e) => {
-                    if (!canEditSongs) return;
-                    e.preventDefault();
-                    if (draggedPlaylistSongIdx !== null && draggedPlaylistSongIdx !== i) {
-                      const newSongs = [...pl.songs];
-                      const [moved] = newSongs.splice(draggedPlaylistSongIdx, 1);
-                      newSongs.splice(i, 0, moved);
-                      const updated = { ...pl, songs: newSongs };
-                      if ((window as any).electronAPI) await (window as any).electronAPI.savePlaylist(updated);
-                      setPlaylists(prev => prev.map(p => p.id === pl.id ? updated : p));
-                    } else if (draggedGlobalSong && draggedPlaylistSongIdx === null) {
-                      if (!pl.songs.some(s => s.id === draggedGlobalSong.id)) {
-                        const newSongs = [...pl.songs];
-                        const songWithAddedBy = {
-                          ...draggedGlobalSong,
-                          addedBy: discordUser ? {
-                            id: discordUser.id,
-                            name: discordUser.global_name || discordUser.username,
-                            username: discordUser.global_name || discordUser.username,
-                            avatarUrl: discordUser.avatar
-                              ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.${String(discordUser.avatar).startsWith('a_') ? 'gif' : 'png'}`
-                              : getDefaultDiscordAvatar(discordUser.id, discordUser.username),
-                            avatar: discordUser.avatar
-                              ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.${String(discordUser.avatar).startsWith('a_') ? 'gif' : 'png'}`
-                              : null
-                          } : null
-                        };
-                        newSongs.splice(i, 0, songWithAddedBy);
-                        const updated = { ...pl, songs: newSongs };
-                        if ((window as any).electronAPI) await (window as any).electronAPI.savePlaylist(updated);
-                        setPlaylists(prev => prev.map(p => p.id === pl.id ? updated : p));
-                        showToast(t('toastAddedToPlaylist', { playlist: pl.name }), 'playlist');
-                      } else {
-                        showToast(t('toastAlreadyInPlaylist'), 'error');
-                      }
-                    }
-                    setDragOverPlaylistSongIdx(null);
-                    setDraggedPlaylistSongIdx(null);
-                    setDraggedGlobalSong(null);
-                  }}
-                  onDragEnd={(e) => {
-                    setDragOverPlaylistSongIdx(null);
-                    setDraggedPlaylistSongIdx(null);
-                    setDraggedGlobalSong(null);
-                    (e.currentTarget as HTMLElement).classList.remove('dragging-origin');
-                  }}
-                  style={{
-                    borderTop: dragOverPlaylistSongIdx === i ? '2px solid var(--accent-primary)' : 'none',
-                    transition: 'border 0.2s',
-                  }}
-                >
-                  {(() => {
-                    const cleanSong = formatTrackLikeSpotify(song);
-                    return (
-                      <>
-                        <div className="library-item-art" onClick={() => startPlayingFromList(effectiveSongs, i)}>
-                          <img src={(getCleanThumbnail(cleanSong.thumbnail) || getHighResImage(cleanSong.cover))} alt={cleanSong.title} />
-                          <div className="library-item-play"><Play size={16} fill="currentColor" /></div>
-                        </div>
-                        <div className="library-item-info" onClick={() => startPlayingFromList(effectiveSongs, i)}>
-                          <div className="library-item-title" title={cleanSong.title}>{cleanSong.title}</div>
-                          <div className="library-item-artist" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span>{cleanSong.artist}</span>
-                            {(cleanSong.source === 'itunes' || cleanSong.isOfficialAudio || getAudioBadge(cleanSong)?.type === 'audio') && (
-                              <span className="suggestion-badge badge-audio" style={{ fontSize: '10px', padding: '1px 6px' }}>
-                                <Music size={10} strokeWidth={2.4} />
-                                <span>{t('badgeAudio')}</span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </>
-                    );
-                  })()}
-                  {song.addedBy && (song.addedBy.username || song.addedBy.name) && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: '16px', flexShrink: 0 }} title={`Added by ${song.addedBy.username || song.addedBy.name}`}>
-                      {(song.addedBy.avatar || song.addedBy.avatarUrl) ? (
-                        <img src={song.addedBy.avatar || song.addedBy.avatarUrl || getDefaultDiscordAvatar(song.addedBy.id, song.addedBy.username || song.addedBy.name)} alt="" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} onError={(e) => handleAvatarError(e, song.addedBy.id, song.addedBy.username || song.addedBy.name)} />
-                      ) : (
-                        <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'var(--bg-card-hover)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '9px', fontWeight: 'bold' }}>
-                          {(song.addedBy.username || song.addedBy.name)?.charAt(0).toUpperCase()}
+            <>
+              <TrackListToolbar
+                query={trackFilterQuery}
+                onQueryChange={setTrackFilterQuery}
+                sortBy={trackSortBy}
+                onSortChange={setTrackSortBy}
+                filteredCount={visibleSongs.length}
+                totalCount={effectiveSongs.length}
+                duplicateGroups={duplicateGroups}
+                canRemoveDuplicates={canEditSongs}
+                onRemoveDuplicates={handleRemoveDuplicates}
+                formatTime={formatTime}
+                t={t}
+              />
+              {filteredItems.length === 0 ? (
+                <div className="dp-filter-empty">
+                  <span>{t('filterNoMatches')}</span>
+                  <button type="button" className="btn-secondary" onClick={() => setTrackFilterQuery('')}>
+                    {t('clearFilter')}
+                  </button>
+                </div>
+              ) : (
+                <div className="library-list">
+                  {filteredItems.map(({ song, originalIndex }, i) => (
+                    <div key={`${song.id || 's'}-${originalIndex}`} className={`library-item ${currentSong?.id === song.id ? 'playing' : ''}`} onContextMenu={(e) => handleContextMenu(e, song)}
+                      draggable={true}
+                      onDragStart={(e) => {
+                        if (isDefaultOrder) setDraggedPlaylistSongIdx(originalIndex);
+                        setDraggedGlobalSong(song);
+                        applyDragGhost(e, song);
+                      }}
+                      onDragOver={(e) => {
+                        if (!isDefaultOrder) return;
+                        e.preventDefault();
+                        if (canEditSongs) setDragOverPlaylistSongIdx(originalIndex);
+                      }}
+                      onDragLeave={() => setDragOverPlaylistSongIdx(null)}
+                      onDrop={async (e) => {
+                        if (!canEditSongs || !isDefaultOrder) return;
+                        e.preventDefault();
+                        if (draggedPlaylistSongIdx !== null && draggedPlaylistSongIdx !== originalIndex) {
+                          const newSongs = [...pl.songs];
+                          const [moved] = newSongs.splice(draggedPlaylistSongIdx, 1);
+                          newSongs.splice(originalIndex, 0, moved);
+                          const updated = { ...pl, songs: newSongs };
+                          if ((window as any).electronAPI) await (window as any).electronAPI.savePlaylist(updated);
+                          setPlaylists(prev => prev.map(p => p.id === pl.id ? updated : p));
+                        } else if (draggedGlobalSong && draggedPlaylistSongIdx === null) {
+                          if (!pl.songs.some(s => s.id === draggedGlobalSong.id)) {
+                            const newSongs = [...pl.songs];
+                            const songWithAddedBy = {
+                              ...draggedGlobalSong,
+                              addedBy: discordUser ? {
+                                id: discordUser.id,
+                                name: discordUser.global_name || discordUser.username,
+                                username: discordUser.global_name || discordUser.username,
+                                avatarUrl: discordUser.avatar
+                                  ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.${String(discordUser.avatar).startsWith('a_') ? 'gif' : 'png'}`
+                                  : getDefaultDiscordAvatar(discordUser.id, discordUser.username),
+                                avatar: discordUser.avatar
+                                  ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.${String(discordUser.avatar).startsWith('a_') ? 'gif' : 'png'}`
+                                  : null
+                              } : null
+                            };
+                            newSongs.splice(originalIndex, 0, songWithAddedBy);
+                            const updated = { ...pl, songs: newSongs };
+                            if ((window as any).electronAPI) await (window as any).electronAPI.savePlaylist(updated);
+                            setPlaylists(prev => prev.map(p => p.id === pl.id ? updated : p));
+                            showToast(t('toastAddedToPlaylist', { playlist: pl.name }), 'playlist');
+                          } else {
+                            showToast(t('toastAlreadyInPlaylist'), 'error');
+                          }
+                        }
+                        setDragOverPlaylistSongIdx(null);
+                        setDraggedPlaylistSongIdx(null);
+                        setDraggedGlobalSong(null);
+                      }}
+                      onDragEnd={(e) => {
+                        setDragOverPlaylistSongIdx(null);
+                        setDraggedPlaylistSongIdx(null);
+                        setDraggedGlobalSong(null);
+                        (e.currentTarget as HTMLElement).classList.remove('dragging-origin');
+                      }}
+                      style={{
+                        borderTop: (isDefaultOrder && dragOverPlaylistSongIdx === originalIndex) ? '2px solid var(--accent-primary)' : 'none',
+                        transition: 'border-color 0.2s',
+                      }}
+                    >
+                      {(() => {
+                        const cleanSong = formatTrackLikeSpotify(song);
+                        return (
+                          <>
+                            <div className="library-item-art" onClick={() => startPlayingFromList(visibleSongs, i)}>
+                              <img src={(getCleanThumbnail(cleanSong.thumbnail) || getHighResImage(cleanSong.cover))} alt={cleanSong.title} />
+                              <div className="library-item-play"><Play size={16} fill="currentColor" /></div>
+                            </div>
+                            <div className="library-item-info" onClick={() => startPlayingFromList(visibleSongs, i)}>
+                              <div className="library-item-title" title={cleanSong.title}>{cleanSong.title}</div>
+                              <div className="library-item-artist" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <span>{cleanSong.artist}</span>
+                                {(cleanSong.source === 'itunes' || cleanSong.isOfficialAudio || getAudioBadge(cleanSong)?.type === 'audio') && (
+                                  <span className="suggestion-badge badge-audio" style={{ fontSize: '10px', padding: '1px 6px' }}>
+                                    <Music size={10} strokeWidth={2.4} />
+                                    <span>{t('badgeAudio')}</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </>
+                        );
+                      })()}
+                      {song.addedBy && (song.addedBy.username || song.addedBy.name) && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: '16px', flexShrink: 0 }} title={`Added by ${song.addedBy.username || song.addedBy.name}`}>
+                          {(song.addedBy.avatar || song.addedBy.avatarUrl) ? (
+                            <img src={song.addedBy.avatar || song.addedBy.avatarUrl || getDefaultDiscordAvatar(song.addedBy.id, song.addedBy.username || song.addedBy.name)} alt="" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} onError={(e) => handleAvatarError(e, song.addedBy.id, song.addedBy.username || song.addedBy.name)} />
+                          ) : (
+                            <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'var(--bg-card-hover)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '9px', fontWeight: 'bold' }}>
+                              {(song.addedBy.username || song.addedBy.name)?.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <span style={{ fontSize: '11px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '80px' }}>
+                            {song.addedBy.username || song.addedBy.name}
+                          </span>
                         </div>
                       )}
-                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '80px' }}>
-                        {song.addedBy.username || song.addedBy.name}
-                      </span>
+                      <div className="library-item-duration">{formatTime(song.duration)}</div>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <button
+                          className="library-item-action dp-heart-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const wasLiked = isLiked(song);
+                            pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
+                            toggleLike(song);
+                          }}
+                          style={{ color: isLiked(song) ? '#ff6b9d' : 'var(--text-secondary)' }}
+                          title="Like"
+                        >
+                          <Heart size={16} fill={isLiked(song) ? 'currentColor' : 'none'} />
+                        </button>
+                        {canEditSongs && (
+                          <button
+                            className="library-item-action"
+                            onClick={(e) => { e.stopPropagation(); removeSongFromPlaylist(pl.id, song, originalIndex); }}
+                            title="Hapus dari playlist"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  )}
-                  <div className="library-item-duration">{formatTime(song.duration)}</div>
-                  <div style={{ display: 'flex', gap: '4px' }}>
-                    <button
-                      className="library-item-action dp-heart-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const wasLiked = isLiked(song);
-                        pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
-                        toggleLike(song);
-                      }}
-                      style={{ color: isLiked(song) ? '#ff6b9d' : 'var(--text-secondary)' }}
-                      title="Like"
-                    >
-                      <Heart size={16} fill={isLiked(song) ? 'currentColor' : 'none'} />
-                    </button>
-                    {canEditSongs && (
-                      <button
-                        className="library-item-action"
-                        onClick={(e) => { e.stopPropagation(); removeSongFromPlaylist(pl.id, song, i); }}
-                        title="Hapus dari playlist"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           ) : (pl as any).isTemporary ? (
             <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--text-secondary)' }}>
               <div style={{ fontSize: '15px', color: 'var(--text-secondary)' }}>Belum ada lagu dalam playlist ini.</div>

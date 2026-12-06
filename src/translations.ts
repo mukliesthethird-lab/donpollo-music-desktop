@@ -799,6 +799,72 @@ type TranslationKeys = {
   partyChatTitle: string;
   partyChatEmpty: string;
   partyChatPlaceholder: string;
+  partyHistoryTab: string;
+  partyHistoryEmpty: string;
+  partyVoteSkip: string;
+  partySkippedByVote: string;
+  partySynced: string;
+  partySyncing: string;
+  filterTracksPlaceholder: string;
+  clearFilter: string;
+  filterNoMatches: string;
+  alreadyInPlaylistTitle: string;
+  alreadyInPlaylistConfirm: string;
+  addAnyway: string;
+  lastPlayedLabel: string;
+  libraryArtistsPill: string;
+  saveAlbumToLibrary: string;
+  savedAlbumInLibrary: string;
+  albumSavedToast: string;
+  albumRemovedToast: string;
+  noSavedAlbumsHint: string;
+  noFollowedArtistsHint: string;
+  importAction: string;
+  importYtMusicOnlyError: string;
+  removeCollabConfirmTitle: string;
+  removeCollabConfirmDesc: string;
+  shortcutsSubtitle: string;
+  shortcutsPlaybackSection: string;
+  shortcutsPlayerSection: string;
+  shortcutNextTrack: string;
+  shortcutPrevTrack: string;
+  shortcutSeekForward: string;
+  shortcutSeekBack: string;
+  shortcutToggleShuffle: string;
+  shortcutToggleRepeat: string;
+  shortcutVolUp: string;
+  shortcutVolDown: string;
+  shortcutMute: string;
+  shortcutLikeSong: string;
+  shortcutFullscreen: string;
+  shortcutToggleQueue: string;
+  shortcutToggleLyrics: string;
+  shortcutRomanize: string;
+  shortcutFloatingLyrics: string;
+  shortcutLockLyrics: string;
+  shortcutGoHome: string;
+  shortcutHistoryNav: string;
+  shortcutCommandPalette: string;
+  shortcutFocusSearch: string;
+  shortcutCheatSheet: string;
+  shortcutCloseModal: string;
+  goToArtist: string;
+  sortTracksLabel: string;
+  sortDefault: string;
+  sortTitleAsc: string;
+  sortTitleDesc: string;
+  sortArtistAsc: string;
+  sortDurationAsc: string;
+  sortDurationDesc: string;
+  sortOfflineFirst: string;
+  duplicatesFoundCount: string;
+  duplicateReviewTitle: string;
+  duplicateReviewDesc: string;
+  duplicateKeep: string;
+  duplicateExact: string;
+  duplicateSimilar: string;
+  removeSelectedDuplicates: string;
+  duplicatesRemovedToast: string;
   qaReview: string;
   qaReviewTitle: string;
   qaReviewSubtitle: string;
@@ -832,8 +898,8 @@ const translations: Record<Language, TranslationKeys> = {
     // Nav / Sidebar
     home: 'Beranda',
     updateAvailable: 'Pembaruan Tersedia',
-    updateDownloading: 'Mengunduh Pembaruan...',
-    updateReady: 'Pembaruan Siap. Klik untuk Instal',
+    updateDownloading: 'Mengunduh Pembaruan',
+    updateReady: 'Restart untuk Update',
     settings: 'Pengaturan',
     yourLibrary: 'Koleksi Kamu',
     liked: 'Disukai',
@@ -968,8 +1034,8 @@ const translations: Record<Language, TranslationKeys> = {
     create: 'Buat',
     back: 'Kembali',
     save: 'Simpan',
-    importPlaylist: 'Impor Playlist YouTube',
-    importPlaylistPlaceholder: 'Link YouTube atau kode DP-XXXXXX...',
+    importPlaylist: 'Impor Playlist YouTube Music',
+    importPlaylistPlaceholder: 'https://music.youtube.com/playlist?list=... atau kode DP-XXXXXX',
     importing: 'Sedang Mengimpor...',
 
     // Player
@@ -1542,7 +1608,7 @@ const translations: Record<Language, TranslationKeys> = {
     noFileChosen: 'Belum ada file dipilih',
     fileChosen: 'File dipilih',
     changeFile: 'Ganti File',
-    importPlaylistHint: 'Masukkan link playlist YouTube atau kode share (contoh: DP-XXXXXX)',
+    importPlaylistHint: 'Masukkan link playlist YouTube Music (music.youtube.com) atau kode share (contoh: DP-XXXXXX)',
     downloadAll: 'Unduh Semua',
     collabButton: 'Kolaborasi ({0})',
     share: 'Bagikan',
@@ -1609,8 +1675,74 @@ const translations: Record<Language, TranslationKeys> = {
     cmdSearchOnline: 'Cari & putar',
     cmdSearchOnlineDesc: 'Cari di seluruh DonPollo Music',
     partyChatTitle: 'Chat Party',
-    partyChatEmpty: 'Sapa teman atau kirim reaksi emoji!',
-    partyChatPlaceholder: 'Kirim pesan ke party...',
+    partyChatEmpty: 'Sapa teman atau kirim reaksi.',
+    partyChatPlaceholder: 'Kirim pesan',
+    partyHistoryTab: 'Riwayat',
+    partyHistoryEmpty: 'Belum ada lagu yang diputar di sesi ini.',
+    partyVoteSkip: 'Vote skip',
+    partySkippedByVote: 'Lagu dilewati berdasarkan suara mayoritas.',
+    partySynced: 'Tersinkron',
+    partySyncing: 'Menyelaraskan...',
+    filterTracksPlaceholder: 'Filter judul atau artis',
+    clearFilter: 'Hapus filter',
+    filterNoMatches: 'Tidak ada lagu yang cocok dengan filter.',
+    alreadyInPlaylistTitle: 'Sudah ada di playlist',
+    alreadyInPlaylistConfirm: '"{song}" sudah ada di playlist "{playlist}". Tetap ingin menambahkan?',
+    addAnyway: 'Tetap tambahkan',
+    lastPlayedLabel: 'Terakhir Diputar',
+    libraryArtistsPill: 'Artis',
+    saveAlbumToLibrary: 'Simpan Album',
+    savedAlbumInLibrary: 'Tersimpan',
+    albumSavedToast: 'Album "{album}" disimpan ke Library.',
+    albumRemovedToast: 'Album "{album}" dihapus dari Library.',
+    noSavedAlbumsHint: 'Belum ada album tersimpan. Buka album artis lalu klik Simpan Album.',
+    noFollowedArtistsHint: 'Belum ada artis diikuti. Buka halaman artis lalu klik Ikuti.',
+    importAction: 'Impor',
+    importYtMusicOnlyError: 'Gunakan link playlist YouTube Music (music.youtube.com/playlist?list=...) atau kode DP-XXXXXX.',
+    removeCollabConfirmTitle: 'Hapus Kolaborator',
+    removeCollabConfirmDesc: 'Hapus "{name}" dari playlist "{playlist}"?',
+    shortcutsSubtitle: 'Tekan pintasan di bawah untuk kontrol instan',
+    shortcutsPlaybackSection: 'Pemutaran & Audio',
+    shortcutsPlayerSection: 'Pemutar, Lirik & Navigasi',
+    shortcutNextTrack: 'Lagu Berikutnya',
+    shortcutPrevTrack: 'Lagu Sebelumnya',
+    shortcutSeekForward: 'Maju 5 Detik',
+    shortcutSeekBack: 'Mundur 5 Detik',
+    shortcutToggleShuffle: 'Acak (Shuffle)',
+    shortcutToggleRepeat: 'Ulang (Repeat)',
+    shortcutVolUp: 'Volume Naik (+5%)',
+    shortcutVolDown: 'Volume Turun (-5%)',
+    shortcutMute: 'Bisu (Mute)',
+    shortcutLikeSong: 'Sukai Lagu',
+    shortcutFullscreen: 'Pemutar Layar Penuh',
+    shortcutToggleQueue: 'Buka / Tutup Antrean',
+    shortcutToggleLyrics: 'Buka / Tutup Lirik',
+    shortcutRomanize: 'Romanisasi (A/文)',
+    shortcutFloatingLyrics: 'Lirik Mengambang',
+    shortcutLockLyrics: 'Kunci Lirik Mengambang',
+    shortcutGoHome: 'Ke Beranda',
+    shortcutHistoryNav: 'Halaman Sebelum / Berikut',
+    shortcutCommandPalette: 'Command Palette',
+    shortcutFocusSearch: 'Fokus Pencarian',
+    shortcutCheatSheet: 'Daftar Pintasan',
+    shortcutCloseModal: 'Tutup Layar Penuh / Modal',
+    goToArtist: 'Buka Artis',
+    sortTracksLabel: 'Urutkan lagu',
+    sortDefault: 'Urutan bawaan',
+    sortTitleAsc: 'Judul (A-Z)',
+    sortTitleDesc: 'Judul (Z-A)',
+    sortArtistAsc: 'Artis (A-Z)',
+    sortDurationAsc: 'Durasi (Terpendek)',
+    sortDurationDesc: 'Durasi (Terpanjang)',
+    sortOfflineFirst: 'Tersedia offline dulu',
+    duplicatesFoundCount: '{count} duplikat',
+    duplicateReviewTitle: 'Tinjau lagu duplikat',
+    duplicateReviewDesc: 'Pilih salinan duplikat yang ingin dihapus ({count} ditemukan).',
+    duplicateKeep: 'Simpan',
+    duplicateExact: 'ID sama',
+    duplicateSimilar: 'Judul serupa',
+    removeSelectedDuplicates: 'Hapus terpilih ({count})',
+    duplicatesRemovedToast: '{count} lagu duplikat dihapus.',
     qaReview: 'Admin Mode',
     qaReviewTitle: 'QA Review Lirik Komunitas',
     qaReviewSubtitle: 'Periksa sinkronisasi kata per kata sebelum di-ACC',
@@ -1643,8 +1775,8 @@ const translations: Record<Language, TranslationKeys> = {
     // Nav / Sidebar
     home: 'Home',
     updateAvailable: 'Update Available',
-    updateDownloading: 'Downloading Update...',
-    updateReady: 'Update Ready. Click to Install',
+    updateDownloading: 'Downloading Update',
+    updateReady: 'Restart to Update',
     settings: 'Settings',
     yourLibrary: 'Your Library',
     liked: 'Liked',
@@ -1779,8 +1911,8 @@ const translations: Record<Language, TranslationKeys> = {
     create: 'Create',
     back: 'Back',
     save: 'Save',
-    importPlaylist: 'Import YouTube Playlist',
-    importPlaylistPlaceholder: 'YouTube link or DP-XXXXXX code...',
+    importPlaylist: 'Import YouTube Music Playlist',
+    importPlaylistPlaceholder: 'https://music.youtube.com/playlist?list=... or DP-XXXXXX code',
     importing: 'Importing...',
 
     // Player
@@ -2353,7 +2485,7 @@ const translations: Record<Language, TranslationKeys> = {
     noFileChosen: 'No file chosen',
     fileChosen: 'File selected',
     changeFile: 'Change File',
-    importPlaylistHint: 'Enter YouTube playlist link or share code (e.g. DP-XXXXXX)',
+    importPlaylistHint: 'Enter a YouTube Music playlist link (music.youtube.com) or share code (e.g. DP-XXXXXX)',
     downloadAll: 'Download All',
     collabButton: 'Collab ({0})',
     share: 'Share',
@@ -2420,8 +2552,74 @@ const translations: Record<Language, TranslationKeys> = {
     cmdSearchOnline: 'Search & play',
     cmdSearchOnlineDesc: 'Search across DonPollo Music',
     partyChatTitle: 'Party Chat',
-    partyChatEmpty: 'Say hi or drop an emoji reaction!',
-    partyChatPlaceholder: 'Message party...',
+    partyChatEmpty: 'Say hello or send a reaction.',
+    partyChatPlaceholder: 'Message party',
+    partyHistoryTab: 'History',
+    partyHistoryEmpty: 'No tracks played in this session yet.',
+    partyVoteSkip: 'Vote skip',
+    partySkippedByVote: 'Track skipped by majority vote.',
+    partySynced: 'Synced',
+    partySyncing: 'Syncing...',
+    filterTracksPlaceholder: 'Filter title or artist',
+    clearFilter: 'Clear filter',
+    filterNoMatches: 'No tracks match your filter.',
+    alreadyInPlaylistTitle: 'Already in playlist',
+    alreadyInPlaylistConfirm: '"{song}" is already in "{playlist}". Do you still want to add it?',
+    addAnyway: 'Add anyway',
+    lastPlayedLabel: 'Last Played',
+    libraryArtistsPill: 'Artists',
+    saveAlbumToLibrary: 'Save Album',
+    savedAlbumInLibrary: 'Saved',
+    albumSavedToast: 'Saved "{album}" to Library.',
+    albumRemovedToast: 'Removed "{album}" from Library.',
+    noSavedAlbumsHint: 'No saved albums yet. Open an artist album and click Save Album.',
+    noFollowedArtistsHint: 'No followed artists yet. Open an artist page and click Follow.',
+    importAction: 'Import',
+    importYtMusicOnlyError: 'Please use a YouTube Music playlist link (music.youtube.com/playlist?list=...) or a DP-XXXXXX code.',
+    removeCollabConfirmTitle: 'Remove Collaborator',
+    removeCollabConfirmDesc: 'Remove "{name}" from "{playlist}"?',
+    shortcutsSubtitle: 'Press any shortcut below for instant control',
+    shortcutsPlaybackSection: 'Playback & Audio',
+    shortcutsPlayerSection: 'Player, Lyrics & Navigation',
+    shortcutNextTrack: 'Next Track',
+    shortcutPrevTrack: 'Previous Track',
+    shortcutSeekForward: 'Seek Forward 5s',
+    shortcutSeekBack: 'Seek Backward 5s',
+    shortcutToggleShuffle: 'Toggle Shuffle',
+    shortcutToggleRepeat: 'Toggle Repeat',
+    shortcutVolUp: 'Volume Up (+5%)',
+    shortcutVolDown: 'Volume Down (-5%)',
+    shortcutMute: 'Mute / Unmute',
+    shortcutLikeSong: 'Like Current Track',
+    shortcutFullscreen: 'Fullscreen Player',
+    shortcutToggleQueue: 'Toggle Queue',
+    shortcutToggleLyrics: 'Toggle Lyrics',
+    shortcutRomanize: 'Romanization (A/文)',
+    shortcutFloatingLyrics: 'Floating Lyrics Overlay',
+    shortcutLockLyrics: 'Lock Floating Lyrics',
+    shortcutGoHome: 'Go to Home',
+    shortcutHistoryNav: 'Back / Forward Page',
+    shortcutCommandPalette: 'Command Palette',
+    shortcutFocusSearch: 'Focus Search',
+    shortcutCheatSheet: 'Shortcut Cheat Sheet',
+    shortcutCloseModal: 'Close Fullscreen / Modal',
+    goToArtist: 'Go to Artist',
+    sortTracksLabel: 'Sort tracks',
+    sortDefault: 'Default order',
+    sortTitleAsc: 'Title (A-Z)',
+    sortTitleDesc: 'Title (Z-A)',
+    sortArtistAsc: 'Artist (A-Z)',
+    sortDurationAsc: 'Duration (Shortest)',
+    sortDurationDesc: 'Duration (Longest)',
+    sortOfflineFirst: 'Offline available first',
+    duplicatesFoundCount: '{count} duplicates',
+    duplicateReviewTitle: 'Review duplicate tracks',
+    duplicateReviewDesc: 'Select duplicate copies to remove ({count} found).',
+    duplicateKeep: 'Keep',
+    duplicateExact: 'Exact ID',
+    duplicateSimilar: 'Similar title',
+    removeSelectedDuplicates: 'Remove selected ({count})',
+    duplicatesRemovedToast: 'Removed {count} duplicate tracks.',
     qaReview: 'Admin Mode',
     qaReviewTitle: 'Community Lyrics QA Review',
     qaReviewSubtitle: 'Verify word-by-word sync before approving',
@@ -2454,8 +2652,8 @@ const translations: Record<Language, TranslationKeys> = {
     // Nav / Sidebar
     home: 'ホーム',
     updateAvailable: 'アップデートが利用可能',
-    updateDownloading: 'アップデートをダウンロード中...',
-    updateReady: '準備完了。クリックしてインストール',
+    updateDownloading: 'アップデートをダウンロード中',
+    updateReady: '再起動してアップデート',
     settings: '設定',
     yourLibrary: 'マイライブラリ',
     liked: 'お気に入り',
@@ -2590,8 +2788,8 @@ const translations: Record<Language, TranslationKeys> = {
     create: '作成',
     back: '戻る',
     save: '保存',
-    importPlaylist: 'YouTubeプレイリストをインポート',
-    importPlaylistPlaceholder: 'YouTubeリンクまたはDP-XXXXXXコード...',
+    importPlaylist: 'YouTube Musicプレイリストをインポート',
+    importPlaylistPlaceholder: 'https://music.youtube.com/playlist?list=... または DP-XXXXXX コード',
     importing: 'インポート中...',
 
     // Player
@@ -3164,7 +3362,7 @@ const translations: Record<Language, TranslationKeys> = {
     noFileChosen: 'ファイルが選択されていません',
     fileChosen: '選択されたファイル',
     changeFile: 'ファイルを変更',
-    importPlaylistHint: 'YouTubeプレイリストのリンクまたは共有コードを入力してください (例: DP-XXXXXX)',
+    importPlaylistHint: 'YouTube Musicプレイリストのリンク (music.youtube.com) または共有コードを入力してください (例: DP-XXXXXX)',
     downloadAll: 'すべてダウンロード',
     collabButton: 'コラボ ({0})',
     share: '共有',
@@ -3231,8 +3429,74 @@ const translations: Record<Language, TranslationKeys> = {
     cmdSearchOnline: '検索して再生',
     cmdSearchOnlineDesc: 'DonPollo Music 全体を検索',
     partyChatTitle: 'パーティーチャット',
-    partyChatEmpty: '挨拶したり絵文字リアクションを送ろう！',
-    partyChatPlaceholder: 'パーティーにメッセージ...',
+    partyChatEmpty: '挨拶やリアクションを送りましょう。',
+    partyChatPlaceholder: 'メッセージを入力',
+    partyHistoryTab: '履歴',
+    partyHistoryEmpty: 'このセッションで再生された曲はまだありません。',
+    partyVoteSkip: 'スキップ投票',
+    partySkippedByVote: '過半数の投票によりスキップされました。',
+    partySynced: '同期済み',
+    partySyncing: '同期中...',
+    filterTracksPlaceholder: '曲名やアーティストで絞り込む',
+    clearFilter: '絞り込みを解除',
+    filterNoMatches: '一致する曲が見つかりません。',
+    alreadyInPlaylistTitle: 'プレイリストに追加済み',
+    alreadyInPlaylistConfirm: '「{song}」はすでに「{playlist}」に含まれています。それでも追加しますか？',
+    addAnyway: 'そのまま追加',
+    lastPlayedLabel: '最近の再生',
+    libraryArtistsPill: 'アーティスト',
+    saveAlbumToLibrary: 'アルバムを保存',
+    savedAlbumInLibrary: '保存済み',
+    albumSavedToast: '「{album}」をライブラリに保存しました。',
+    albumRemovedToast: '「{album}」をライブラリから削除しました。',
+    noSavedAlbumsHint: '保存したアルバムはありません。アーティストのアルバムから保存できます。',
+    noFollowedArtistsHint: 'フォロー中のアーティストはいません。アーティストページからフォローできます。',
+    importAction: 'インポート',
+    importYtMusicOnlyError: 'YouTube Musicのプレイリストリンク (music.youtube.com/playlist?list=...) または DP-XXXXXX コードを使用してください。',
+    removeCollabConfirmTitle: 'コラボレーターを削除',
+    removeCollabConfirmDesc: '「{name}」を「{playlist}」から削除しますか？',
+    shortcutsSubtitle: '以下のショートカットで素早く操作できます',
+    shortcutsPlaybackSection: '再生とオーディオ',
+    shortcutsPlayerSection: 'プレーヤー・歌詞・ナビゲーション',
+    shortcutNextTrack: '次の曲',
+    shortcutPrevTrack: '前の曲',
+    shortcutSeekForward: '5秒早送り',
+    shortcutSeekBack: '5秒巻き戻し',
+    shortcutToggleShuffle: 'シャッフル切替',
+    shortcutToggleRepeat: 'リピート切替',
+    shortcutVolUp: '音量を上げる (+5%)',
+    shortcutVolDown: '音量を下げる (-5%)',
+    shortcutMute: 'ミュート切替',
+    shortcutLikeSong: '曲をお気に入り登録',
+    shortcutFullscreen: '全画面プレーヤー',
+    shortcutToggleQueue: 'キューを開く / 閉じる',
+    shortcutToggleLyrics: '歌詞を開く / 閉じる',
+    shortcutRomanize: 'ローマ字表記 (A/文)',
+    shortcutFloatingLyrics: 'フローティング歌詞',
+    shortcutLockLyrics: 'フローティング歌詞を固定',
+    shortcutGoHome: 'ホームへ移動',
+    shortcutHistoryNav: '前のページ / 次のページ',
+    shortcutCommandPalette: 'コマンドパレット',
+    shortcutFocusSearch: '検索にフォーカス',
+    shortcutCheatSheet: 'ショートカット一覧',
+    shortcutCloseModal: '全画面 / モーダルを閉じる',
+    goToArtist: 'アーティストへ移動',
+    sortTracksLabel: '並び替え',
+    sortDefault: 'デフォルト順',
+    sortTitleAsc: '曲名 (A-Z)',
+    sortTitleDesc: '曲名 (Z-A)',
+    sortArtistAsc: 'アーティスト (A-Z)',
+    sortDurationAsc: '再生時間 (短い順)',
+    sortDurationDesc: '再生時間 (長い順)',
+    sortOfflineFirst: 'オフライン保存済みを優先',
+    duplicatesFoundCount: '{count}件の重複',
+    duplicateReviewTitle: '重複曲の確認',
+    duplicateReviewDesc: '削除する重複コピーを選択してください（{count}件検出）。',
+    duplicateKeep: '残す',
+    duplicateExact: '同一ID',
+    duplicateSimilar: '類似タイトル',
+    removeSelectedDuplicates: '選択を削除 ({count})',
+    duplicatesRemovedToast: '{count}件の重複曲を削除しました。',
     qaReview: '管理者モード',
     qaReviewTitle: 'コミュニティ歌詞QAレビュー',
     qaReviewSubtitle: '承認前に単語ごとの同期を確認',
@@ -3266,8 +3530,8 @@ const translations: Record<Language, TranslationKeys> = {
     // Nav / Sidebar
     home: '홈',
     updateAvailable: '업데이트 가능',
-    updateDownloading: '업데이트 다운로드 중...',
-    updateReady: '업데이트 준비 완료. 클릭하여 설치',
+    updateDownloading: '업데이트 다운로드 중',
+    updateReady: '재시작하여 업데이트',
     settings: '설정',
     yourLibrary: '내 라이브러리',
     liked: '좋아요',
@@ -3402,8 +3666,8 @@ const translations: Record<Language, TranslationKeys> = {
     create: '만들기',
     back: '뒤로',
     save: '저장',
-    importPlaylist: 'YouTube 플레이리스트 가져오기',
-    importPlaylistPlaceholder: 'YouTube 링크 또는 DP-XXXXXX 코드...',
+    importPlaylist: 'YouTube Music 플레이리스트 가져오기',
+    importPlaylistPlaceholder: 'https://music.youtube.com/playlist?list=... 또는 DP-XXXXXX 코드',
     importing: '가져오는 중...',
 
     // Player
@@ -3976,7 +4240,7 @@ const translations: Record<Language, TranslationKeys> = {
     noFileChosen: '선택된 파일 없음',
     fileChosen: '선택된 파일',
     changeFile: '파일 변경',
-    importPlaylistHint: 'YouTube 재생목록 링크 또는 공유 코드를 입력하세요 (예: DP-XXXXXX)',
+    importPlaylistHint: 'YouTube Music 재생목록 링크(music.youtube.com) 또는 공유 코드를 입력하세요 (예: DP-XXXXXX)',
     downloadAll: '모두 다운로드',
     collabButton: '공동 작업 ({0})',
     share: '공유',
@@ -4043,8 +4307,74 @@ const translations: Record<Language, TranslationKeys> = {
     cmdSearchOnline: '검색 및 재생',
     cmdSearchOnlineDesc: 'DonPollo Music 전체에서 검색',
     partyChatTitle: '파티 채팅',
-    partyChatEmpty: '인사하거나 이모지 반응을 보내보세요!',
-    partyChatPlaceholder: '파티에 메시지 보내기...',
+    partyChatEmpty: '인사하거나 반응을 보내보세요.',
+    partyChatPlaceholder: '메시지 입력',
+    partyHistoryTab: '재생 기록',
+    partyHistoryEmpty: '이 세션에서 재생된 곡이 아직 없습니다.',
+    partyVoteSkip: '건너뛰기 투표',
+    partySkippedByVote: '과반수 투표로 곡을 건너뛰었습니다.',
+    partySynced: '동기화됨',
+    partySyncing: '동기화 중...',
+    filterTracksPlaceholder: '제목 또는 아티스트 필터',
+    clearFilter: '필터 지우기',
+    filterNoMatches: '일치하는 곡이 없습니다.',
+    alreadyInPlaylistTitle: '플레이리스트에 이미 있음',
+    alreadyInPlaylistConfirm: '"{song}"은(는) 이미 "{playlist}"에 있습니다. 그래도 추가하시겠습니까?',
+    addAnyway: '그래도 추가',
+    lastPlayedLabel: '최근 재생',
+    libraryArtistsPill: '아티스트',
+    saveAlbumToLibrary: '앨범 저장',
+    savedAlbumInLibrary: '저장됨',
+    albumSavedToast: '"{album}" 앨범을 라이브러리에 저장했습니다.',
+    albumRemovedToast: '"{album}" 앨범을 라이브러리에서 삭제했습니다.',
+    noSavedAlbumsHint: '저장된 앨범이 없습니다. 아티스트 앨범에서 저장할 수 있습니다.',
+    noFollowedArtistsHint: '팔로우한 아티스트가 없습니다. 아티스트 페이지에서 팔로우할 수 있습니다.',
+    importAction: '가져오기',
+    importYtMusicOnlyError: 'YouTube Music 재생목록 링크(music.youtube.com/playlist?list=...) 또는 DP-XXXXXX 코드를 사용해 주세요.',
+    removeCollabConfirmTitle: '공동 작업자 제거',
+    removeCollabConfirmDesc: '"{playlist}"에서 "{name}"님을 제거하시겠습니까?',
+    shortcutsSubtitle: '아래 단축키로 빠르게 제어할 수 있습니다',
+    shortcutsPlaybackSection: '재생 및 오디오',
+    shortcutsPlayerSection: '플레이어, 가사 및 탐색',
+    shortcutNextTrack: '다음 곡',
+    shortcutPrevTrack: '이전 곡',
+    shortcutSeekForward: '5초 앞으로',
+    shortcutSeekBack: '5초 뒤로',
+    shortcutToggleShuffle: '셔플 전환',
+    shortcutToggleRepeat: '반복 전환',
+    shortcutVolUp: '볼륨 높이기 (+5%)',
+    shortcutVolDown: '볼륨 낮추기 (-5%)',
+    shortcutMute: '음소거 전환',
+    shortcutLikeSong: '현재 곡 좋아요',
+    shortcutFullscreen: '전체 화면 플레이어',
+    shortcutToggleQueue: '재생목록 열기 / 닫기',
+    shortcutToggleLyrics: '가사 열기 / 닫기',
+    shortcutRomanize: '로마자 표기 (A/文)',
+    shortcutFloatingLyrics: '플로팅 가사 오버레이',
+    shortcutLockLyrics: '플로팅 가사 잠금',
+    shortcutGoHome: '홈으로 이동',
+    shortcutHistoryNav: '이전 / 다음 페이지',
+    shortcutCommandPalette: '명령 팔레트',
+    shortcutFocusSearch: '검색 포커스',
+    shortcutCheatSheet: '단축키 모음',
+    shortcutCloseModal: '전체 화면 / 모달 닫기',
+    goToArtist: '아티스트로 이동',
+    sortTracksLabel: '정렬',
+    sortDefault: '기본 순서',
+    sortTitleAsc: '제목 (A-Z)',
+    sortTitleDesc: '제목 (Z-A)',
+    sortArtistAsc: '아티스트 (A-Z)',
+    sortDurationAsc: '재생 시간 (짧은 순)',
+    sortDurationDesc: '재생 시간 (긴 순)',
+    sortOfflineFirst: '오프라인 저장 우선',
+    duplicatesFoundCount: '중복 {count}곡',
+    duplicateReviewTitle: '중복 곡 검토',
+    duplicateReviewDesc: '삭제할 중복 항목을 선택하세요 ({count}개 발견).',
+    duplicateKeep: '유지',
+    duplicateExact: '동일 ID',
+    duplicateSimilar: '유사 제목',
+    removeSelectedDuplicates: '선택 항목 삭제 ({count})',
+    duplicatesRemovedToast: '중복 곡 {count}개를 삭제했습니다.',
     qaReview: '관리자 모드',
     qaReviewTitle: '커뮤니티 가사 QA 리뷰',
     qaReviewSubtitle: '승인 전에 단어별 싱크를 확인하세요',

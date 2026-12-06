@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Play, Loader2, Heart, Mic2, Music, Search, X, Disc3, ArrowLeft, ChevronLeft, ChevronRight, ListPlus, FolderPlus, Check, Download } from 'lucide-react';
+import { Play, Loader2, Heart, Mic2, Music, Search, X, Disc3, ArrowLeft, ChevronLeft, ChevronRight, ListPlus, FolderPlus, Check, Download, UserPlus, UserCheck, Bookmark } from 'lucide-react';
 import { getCleanThumbnail, getHighResImage, applyDragGhost } from '../utils/mediaHelpers';
 import { cleanBaseSongTitle } from '../utils/audioRanking';
 import { pulseMotionClass } from '../utils/actionMotion';
@@ -29,6 +29,10 @@ interface ArtistPageProps {
   onSaveAlbumAsPlaylist?: (album: ArtistAlbum, tracks: any[]) => Promise<boolean>;
   onAddAlbumToPlaylist?: (playlistId: string, album: ArtistAlbum, tracks: any[]) => Promise<boolean>;
   onDownloadAlbum?: (album: ArtistAlbum, tracks: any[]) => Promise<boolean>;
+  isArtistFollowed?: boolean;
+  onToggleFollowArtist?: () => void;
+  isAlbumSaved?: (albumId?: string | null) => boolean;
+  onToggleSaveAlbum?: (album: ArtistAlbum, tracks?: any[]) => void;
   artistFilter: 'popular' | 'newest';
   setArtistFilter: React.Dispatch<React.SetStateAction<'popular' | 'newest'>>;
   isArtistLoading: boolean;
@@ -62,6 +66,10 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
   onSaveAlbumAsPlaylist,
   onAddAlbumToPlaylist,
   onDownloadAlbum,
+  isArtistFollowed = false,
+  onToggleFollowArtist,
+  isAlbumSaved,
+  onToggleSaveAlbum,
   artistFilter,
   setArtistFilter,
   isArtistLoading,
@@ -381,6 +389,23 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
             >
               <Play size={20} fill="currentColor" /> {t('playAll')}
             </button>
+            {onToggleFollowArtist && !selectedArtistAlbum && (
+              <button
+                type="button"
+                className={`artist-follow-btn ${isArtistFollowed ? 'following' : ''}`}
+                onClick={onToggleFollowArtist}
+              >
+                {isArtistFollowed ? (
+                  <>
+                    <UserCheck size={15} /> {t('artistFollowing') || 'Following'}
+                  </>
+                ) : (
+                  <>
+                    <UserPlus size={15} /> {t('artistFollow') || 'Follow'}
+                  </>
+                )}
+              </button>
+            )}
             {!selectedArtistAlbum && (
               <div className="artist-filters">
                 <button
@@ -469,6 +494,26 @@ export const ArtistPage: React.FC<ArtistPageProps> = ({
                 </div>
               </div>
               <div className="artist-album-header-actions" ref={addAlbumMenuRef}>
+                {onToggleSaveAlbum && (() => {
+                  const albumIsSaved = Boolean(isAlbumSaved?.(selectedArtistAlbum.id));
+                  return (
+                    <button
+                      type="button"
+                      className={`artist-album-save-btn ${albumIsSaved ? 'saved' : ''}`}
+                      onClick={() => onToggleSaveAlbum(selectedArtistAlbum, selectedAlbumTracks)}
+                    >
+                      {albumIsSaved ? (
+                        <>
+                          <Check size={15} /> {t('savedAlbumInLibrary') || 'Saved'}
+                        </>
+                      ) : (
+                        <>
+                          <Bookmark size={15} /> {t('saveAlbumToLibrary') || 'Save Album'}
+                        </>
+                      )}
+                    </button>
+                  );
+                })()}
                 {onSaveAlbumAsPlaylist && (
                   <button
                     type="button"

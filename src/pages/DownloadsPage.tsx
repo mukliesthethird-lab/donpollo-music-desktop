@@ -114,19 +114,19 @@ export const DownloadsPage: React.FC<DownloadsPageProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px', marginBottom: '32px' }}>
           <div style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--accent-primary)' }}>
-              <DownloadCloud size={20} />
-              <h3 style={{ fontSize: '12px', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase' }}>{t('localCollection')}</h3>
+              <DownloadCloud size={18} />
+              <h3 style={{ fontSize: '13px', fontWeight: '600', margin: 0 }}>{t('localCollection')}</h3>
             </div>
-            <div style={{ fontSize: '36px', fontWeight: '800' }}>{downloadedSongs.length} <span style={{ fontSize: '16px', color: 'var(--text-secondary)', fontWeight: '600' }}>{t('songs')}</span></div>
+            <div style={{ fontSize: '34px', fontWeight: '800', fontVariantNumeric: 'tabular-nums' }}>{downloadedSongs.length} <span style={{ fontSize: '15px', color: 'var(--text-secondary)', fontWeight: '600' }}>{t('songs')}</span></div>
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('availableOffline')}</div>
           </div>
 
           <div style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
-              <Database size={20} />
-              <h3 style={{ fontSize: '12px', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase' }}>{t('storage')}</h3>
+              <Database size={18} />
+              <h3 style={{ fontSize: '13px', fontWeight: '600', margin: 0 }}>{t('storage')}</h3>
             </div>
-            <div style={{ fontSize: '36px', fontWeight: '800' }}>{(cacheSize / (1024 * 1024)).toFixed(1)} <span style={{ fontSize: '16px', color: 'var(--text-secondary)', fontWeight: '600' }}>MB</span></div>
+            <div style={{ fontSize: '34px', fontWeight: '800', fontVariantNumeric: 'tabular-nums' }}>{(cacheSize / (1024 * 1024)).toFixed(1)} <span style={{ fontSize: '15px', color: 'var(--text-secondary)', fontWeight: '600' }}>MB</span></div>
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('totalStorageUsed')}</div>
           </div>
 
