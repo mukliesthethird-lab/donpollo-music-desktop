@@ -12137,3 +12137,269 @@ body.ram-no-animations *::after {
   box-shadow: 0 20px 46px rgba(0, 0, 0, 0.6);
   padding: 22px 24px;
 }
+
+
+/* What's New Post-Update Modal */
+.dp-whatsnew-floating {
+  max-width: 780px;
+  width: 94%;
+  padding: 0 20px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.dp-whatsnew-panel {
+  max-height: 54vh;
+  overflow: hidden;
+}
+
+.dp-whatsnew-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.dp-whatsnew-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.dp-whatsnew-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 3px;
+}
+
+.dp-whatsnew-item-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.dp-whatsnew-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+/* Non-blocking Feature Discovery Tooltip Card */
+.dp-feature-tip-card {
+  position: fixed;
+  z-index: 9500;
+  width: 328px;
+  max-width: calc(100vw - 48px);
+  height: fit-content;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 22, 30, 0.94);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dp-feature-tip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dp-feature-tip-location {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.dp-feature-tip-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dp-feature-tip-counter {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-feature-tip-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.75);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dp-feature-tip-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.dp-feature-tip-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.dp-feature-tip-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.dp-feature-tip-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.dp-feature-tip-skip {
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.dp-feature-tip-skip:hover {
+  color: #ffffff;
+}
+
+.dp-feature-tip-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dp-feature-tip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dp-feature-tip-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dp-feature-tip-btn.is-primary {
+  background: var(--accent-primary);
+  border-color: transparent;
+  color: var(--accent-text, #ffffff);
+}
+
+
+/* Spotlight Focus-Mode Guided Tour */
+.dp-tour-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  pointer-events: auto;
+}
+
+.dp-tour-fallback-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 8, 13, 0.78);
+}
+
+@keyframes dpTourPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 9999px rgba(6, 8, 13, 0.78), 0 0 0 2px var(--accent-primary);
+  }
+  50% {
+    box-shadow: 0 0 0 9999px rgba(6, 8, 13, 0.78), 0 0 0 3px var(--accent-primary);
+  }
+}
+
+.dp-tour-spotlight {
+  position: fixed;
+  z-index: 99991;
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(6, 8, 13, 0.78), 0 0 0 2px var(--accent-primary);
+  transition:
+    top 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: dpTourPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes dpTourCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dp-tour-popover {
+  position: fixed;
+  bottom: auto;
+  right: auto;
+  height: fit-content;
+  z-index: 99992;
+  transition:
+    top 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: dpTourCardIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dp-tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.dp-tour-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.dp-tour-dot.done {
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.dp-tour-dot.active {
+  width: 18px;
+  background: var(--accent-primary);
+}

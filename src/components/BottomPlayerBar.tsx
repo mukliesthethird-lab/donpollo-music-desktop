@@ -143,7 +143,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
   return (
     <div className={`bottom-player-bar ${isPlaying && currentSong ? 'is-playing' : ''}`}>
       {settings.theme === 'xmas' && <XmasPlayerOrnaments />}
-      <div className="player-left">
+      <div className="player-left" data-tour="player-like-artist">
         {currentSong ? (
           <>
             <div key={currentSong.id} className={`player-cover-swap player-cover-wrap ${isPlaying ? 'is-playing' : 'is-paused'}`} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginRight: '16px' }}>
@@ -224,7 +224,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
         )}
       </div>
 
-      <div className="player-center">
+      <div className="player-center" data-tour="player-bar-center">
         <div className="player-controls">
           <button
             className={`chat-btn dp-deck-toggle ${isShuffled ? 'is-on' : ''}`}
@@ -411,6 +411,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
         {settings.theme !== 'minimalist' && (
           <button
             className="chat-btn"
+            data-tour="queue-toggle"
             data-motion-target="queue-toggle-btn"
             onClick={(e) => {
               pulseMotionClass(e.currentTarget, isRightSidebarOpen ? 'dp-nudge-next' : 'dp-nudge-prev', 260);
@@ -425,6 +426,7 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
         <button className="chat-btn" onClick={() => setIsWidgetMode(true)} title={t('btnFullscreen')}><Maximize2 size={16} /></button>
         <div
           className="player-volume-container"
+          data-tour="volume-fullscreen"
           style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: '16px' }}
           title={t('btnVolume')}
           onWheel={(e) => {

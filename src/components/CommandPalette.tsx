@@ -265,7 +265,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   key={item.id}
                   data-cmd-idx={idx}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  onClick={() => item.onSelect()}
+                  onClick={() => {
+                    item.onSelect();
+                    onClose();
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',

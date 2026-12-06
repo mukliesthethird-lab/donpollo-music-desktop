@@ -849,6 +849,15 @@ type TranslationKeys = {
   shortcutCheatSheet: string;
   shortcutCloseModal: string;
   goToArtist: string;
+  whatsNewTitle: string;
+  whatsNewSubtitle: string;
+  whatsNewFeaturesTitle: string;
+  whatsNewFixesTitle: string;
+  whatsNewStartTour: string;
+  whatsNewGotIt: string;
+  featureTipSkip: string;
+  featureTipPrev: string;
+  featureTipNext: string;
   sortTracksLabel: string;
   sortDefault: string;
   sortTitleAsc: string;
@@ -1727,6 +1736,15 @@ const translations: Record<Language, TranslationKeys> = {
     shortcutCheatSheet: 'Daftar Pintasan',
     shortcutCloseModal: 'Tutup Layar Penuh / Modal',
     goToArtist: 'Buka Artis',
+    whatsNewTitle: 'Apa yang Baru di v{version}',
+    whatsNewSubtitle: 'Ringkasan fitur baru dan perbaikan pada pembaruan ini.',
+    whatsNewFeaturesTitle: 'Fitur Baru & Peningkatan',
+    whatsNewFixesTitle: 'Perbaikan & Penyempurnaan',
+    whatsNewStartTour: 'Lihat Panduan Fitur',
+    whatsNewGotIt: 'Mengerti',
+    featureTipSkip: 'Lewati',
+    featureTipPrev: 'Sebelumnya',
+    featureTipNext: 'Lanjut',
     sortTracksLabel: 'Urutkan lagu',
     sortDefault: 'Urutan bawaan',
     sortTitleAsc: 'Judul (A-Z)',
@@ -2604,6 +2622,15 @@ const translations: Record<Language, TranslationKeys> = {
     shortcutCheatSheet: 'Shortcut Cheat Sheet',
     shortcutCloseModal: 'Close Fullscreen / Modal',
     goToArtist: 'Go to Artist',
+    whatsNewTitle: "What's New in v{version}",
+    whatsNewSubtitle: 'Highlights of new features and fixes in this update.',
+    whatsNewFeaturesTitle: 'New Features & Enhancements',
+    whatsNewFixesTitle: 'Fixes & Polish',
+    whatsNewStartTour: 'Show Feature Tips',
+    whatsNewGotIt: 'Got it',
+    featureTipSkip: 'Skip',
+    featureTipPrev: 'Back',
+    featureTipNext: 'Next',
     sortTracksLabel: 'Sort tracks',
     sortDefault: 'Default order',
     sortTitleAsc: 'Title (A-Z)',
@@ -3481,6 +3508,15 @@ const translations: Record<Language, TranslationKeys> = {
     shortcutCheatSheet: 'ショートカット一覧',
     shortcutCloseModal: '全画面 / モーダルを閉じる',
     goToArtist: 'アーティストへ移動',
+    whatsNewTitle: 'v{version} の新機能',
+    whatsNewSubtitle: 'このアップデートの新機能と修正内容の概要です。',
+    whatsNewFeaturesTitle: '新機能と改善',
+    whatsNewFixesTitle: '修正と調整',
+    whatsNewStartTour: '機能ガイドを見る',
+    whatsNewGotIt: '了解',
+    featureTipSkip: 'スキップ',
+    featureTipPrev: '戻る',
+    featureTipNext: '次へ',
     sortTracksLabel: '並び替え',
     sortDefault: 'デフォルト順',
     sortTitleAsc: '曲名 (A-Z)',
@@ -4359,6 +4395,15 @@ const translations: Record<Language, TranslationKeys> = {
     shortcutCheatSheet: '단축키 모음',
     shortcutCloseModal: '전체 화면 / 모달 닫기',
     goToArtist: '아티스트로 이동',
+    whatsNewTitle: 'v{version} 새로운 기능',
+    whatsNewSubtitle: '이번 업데이트의 주요 기능과 개선 사항입니다.',
+    whatsNewFeaturesTitle: '새 기능 및 개선',
+    whatsNewFixesTitle: '수정 및 다듬기',
+    whatsNewStartTour: '기능 팁 보기',
+    whatsNewGotIt: '확인',
+    featureTipSkip: '건너뛰기',
+    featureTipPrev: '이전',
+    featureTipNext: '다음',
     sortTracksLabel: '정렬',
     sortDefault: '기본 순서',
     sortTitleAsc: '제목 (A-Z)',

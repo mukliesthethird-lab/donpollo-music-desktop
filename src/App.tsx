@@ -15,6 +15,9 @@ import { LoginScreen } from './components/LoginScreen';
 import { BottomPlayerBar } from './components/BottomPlayerBar';
 import { RightSidebar } from './components/RightSidebar';
 import { AppModals } from './components/AppModals';
+import { WhatsNewModal } from './components/WhatsNewModal';
+import { FeatureTourCard } from './components/FeatureTourCard';
+import { CURRENT_APP_VERSION } from './data/changelog';
 import { FriendActivityPanel } from './components/FriendActivityPanel';
 import { XmasDecorations, XmasLogoSantaHat, XmasMainCornerOrnaments, XmasPanelSnowTrim, XmasSidebarTree } from './components/XmasDecorations';
 const LibraryPage = React.lazy(() => import('./pages/LibraryPage').then(m => ({ default: m.LibraryPage })));
@@ -61,6 +64,15 @@ function App() {
   const [activeArtist, setActiveArtist] = useState<string | null>(null);
   const [activePodcastMeta, setActivePodcastMeta] = useState<{ podcastId?: string; feedUrl?: string } | null>(null);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
+  const [hasUnreadChangelog, setHasUnreadChangelog] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('donpollo_last_seen_version') !== CURRENT_APP_VERSION;
+    } catch { return false; }
+  });
+  const [showFeatureTour, setShowFeatureTour] = useState(false);
+  const [featureTourMode, setFeatureTourMode] = useState<'all' | 'update'>('all');
+  const [featureTourStep, setFeatureTourStep] = useState(0);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const lyricsRequestIdRef = useRef(0);
@@ -5830,7 +5842,50 @@ function App() {
     return results.slice(0, 20);
   }, []);
 
-  // ─── Global Keyboard Shortcuts ───
+  // ─── Global Keyboard Shortcuts & Post-Update / Onboarding Auto-Popup ───
+  const hasCheckedWhatsNewRef = useRef(false);
+  useEffect(() => {
+    if (!discordUser || hasCheckedWhatsNewRef.current) return;
+    hasCheckedWhatsNewRef.current = true;
+    try {
+      const lastSeenVersion = localStorage.getItem('donpollo_last_seen_version');
+      if (lastSeenVersion !== CURRENT_APP_VERSION) {
+        const timer = window.setTimeout(() => setShowWhatsNewModal(true), 600);
+        return () => window.clearTimeout(timer);
+      }
+      const tipsSeen = localStorage.getItem('donpollo_feature_tips_seen_v144');
+      if (!tipsSeen) {
+        const timer = window.setTimeout(() => {
+          setFeatureTourStep(0);
+          setShowFeatureTour(true);
+        }, 800);
+        return () => window.clearTimeout(timer);
+      }
+    } catch { }
+  }, [discordUser]);
+
+  const closeWhatsNewModal = useCallback(() => {
+    try {
+      localStorage.setItem('donpollo_last_seen_version', CURRENT_APP_VERSION);
+    } catch { }
+    setHasUnreadChangelog(false);
+    setShowWhatsNewModal(false);
+    try {
+      if (!localStorage.getItem('donpollo_feature_tips_seen_v144')) {
+        setFeatureTourMode('all');
+        setFeatureTourStep(0);
+        setShowFeatureTour(true);
+      }
+    } catch { }
+  }, []);
+
+  const closeFeatureTour = useCallback(() => {
+    try {
+      localStorage.setItem('donpollo_feature_tips_seen_v144', '1');
+    } catch { }
+    setShowFeatureTour(false);
+  }, []);
+
   const shortcutStateRef = useRef({
     goBack,
     goForward,
@@ -5841,6 +5896,8 @@ function App() {
     rightSidebarMode,
     showRomanized,
     showShortcutsModal,
+    showWhatsNewModal,
+    showFeatureTour,
     addToPlaylistSong,
     showCreatePlaylist,
     showImportPlaylist,
@@ -5869,6 +5926,8 @@ function App() {
     rightSidebarMode,
     showRomanized,
     showShortcutsModal,
+    showWhatsNewModal,
+    showFeatureTour,
     addToPlaylistSong,
     showCreatePlaylist,
     showImportPlaylist,
@@ -5934,6 +5993,14 @@ function App() {
         }
         if (s.showShortcutsModal) {
           setShowShortcutsModal(false);
+          return;
+        }
+        if (s.showWhatsNewModal) {
+          closeWhatsNewModal();
+          return;
+        }
+        if (s.showFeatureTour) {
+          closeFeatureTour();
           return;
         }
         if (s.wrappedStoryIndex >= 0) {
@@ -6736,16 +6803,16 @@ function App() {
                 <span>{t('yourLibrary')}</span>
               </div>
               <div style={{ display: 'flex', gap: '4px' }}>
-                <button className="library-header-btn" onClick={() => setShowCreatePlaylist(true)} title={t('createPlaylist')}>
+                <button data-tour="create-playlist" className="library-header-btn" onClick={() => setShowCreatePlaylist(true)} title={t('createPlaylist')}>
                   <Plus size={20} />
                 </button>
-                <button className="library-header-btn" onClick={() => setShowImportPlaylist(true)} title={t('importPlaylist')}>
+                <button data-tour="import-playlist" className="library-header-btn" onClick={() => setShowImportPlaylist(true)} title={t('importPlaylist')}>
                   <Download size={20} />
                 </button>
               </div>
             </div>
 
-            <div className="library-pills">
+            <div className="library-pills" data-tour="library-pills">
               <button
                 type="button"
                 className={`library-pill ${librarySidebarFilter === 'playlists' ? 'active' : ''}`}
@@ -7147,7 +7214,7 @@ function App() {
               </div>
             </div>
 
-            <div className="search-container" ref={searchContainerRef} style={settings.theme === 'minimalist' ? { marginLeft: 'auto' } : { position: 'relative' }}>
+            <div className="search-container" data-tour="search-bar" ref={searchContainerRef} style={settings.theme === 'minimalist' ? { marginLeft: 'auto' } : { position: 'relative' }}>
               <form onSubmit={e => e.preventDefault()} style={{ display: 'flex', alignItems: 'center', position: 'relative', opacity: isOffline ? 0.5 : 1, pointerEvents: isOffline ? 'none' : 'auto' }}>
                 <Search size={16} className="search-icon" />
                 <input
@@ -7541,7 +7608,49 @@ function App() {
                 </div>
               )}
             </div>
-            <div className="topbar-right-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: '60px', justifyContent: 'flex-end' }}>
+            <div className="topbar-right-actions" data-tour="topbar-tools" style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: '60px', justifyContent: 'flex-end' }}>
+              <button
+                className="btn-icon"
+                onClick={() => {
+                  setHasUnreadChangelog(false);
+                  try { localStorage.setItem('donpollo_last_seen_version', CURRENT_APP_VERSION); } catch { }
+                  setShowWhatsNewModal(true);
+                }}
+                title={t('whatsNewTitle', { version: CURRENT_APP_VERSION })}
+                style={{
+                  position: 'relative',
+                  color: 'var(--text-secondary)',
+                  padding: '8px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transition: 'color 0.2s, background-color 0.2s',
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer'
+                }}
+                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = 'var(--text-primary)'; (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.06)'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'; (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
+              >
+                <FileText size={18} />
+                {hasUnreadChangelog && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      top: '5px',
+                      right: '5px',
+                      width: '8px',
+                      height: '8px',
+                      borderRadius: '50%',
+                      background: '#ef4444',
+                      border: '1.5px solid var(--bg-primary, #0f172a)',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                )}
+              </button>
               <button
                 className="btn-icon"
                 onClick={() => setShowShortcutsModal(true)}
@@ -8304,6 +8413,24 @@ function App() {
                 onSelect: () => handlePrev(),
               },
               {
+                id: 'act-whats-new',
+                category: t('cmdCatActions'),
+                title: t('whatsNewTitle', { version: CURRENT_APP_VERSION }),
+                icon: <AlertCircle size={16} />,
+                onSelect: () => setShowWhatsNewModal(true),
+              },
+              {
+                id: 'act-feature-tips',
+                category: t('cmdCatActions'),
+                title: t('whatsNewStartTour'),
+                icon: <AlertCircle size={16} />,
+                onSelect: () => {
+                  setFeatureTourMode('all');
+                  setFeatureTourStep(0);
+                  setShowFeatureTour(true);
+                },
+              },
+              {
                 id: 'act-shuffle',
                 category: t('cmdCatActions'),
                 title: t('btnShuffle'),
@@ -8458,6 +8585,28 @@ function App() {
           </React.Suspense>
         );
       })()}
+
+      <WhatsNewModal
+        isOpen={showWhatsNewModal}
+        onClose={closeWhatsNewModal}
+        onStartTour={() => {
+          setFeatureTourMode('update');
+          setFeatureTourStep(0);
+          setShowFeatureTour(true);
+        }}
+        language={language}
+        t={t}
+      />
+
+      <FeatureTourCard
+        isOpen={showFeatureTour}
+        mode={featureTourMode}
+        stepIndex={featureTourStep}
+        onStepChange={setFeatureTourStep}
+        onClose={closeFeatureTour}
+        language={language}
+        t={t}
+      />
     </div>
   );
 }
