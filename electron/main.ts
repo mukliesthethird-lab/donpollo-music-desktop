@@ -97,6 +97,8 @@ const API_BASE_URL = (process.env.DONPOLLO_API_URL || 'http://179.41.4.182:7097'
 
 let mainWindow: BrowserWindow | null = null;
 let lyricsOverlayWindow: BrowserWindow | null = null;
+let dynamicIslandWindow: BrowserWindow | null = null;
+let lastIslandPayload: any = null;
 let lyricsOverlayLocked = true;
 let lyricsOverlayBounds: { x: number; y: number; width: number; height: number } | null = null;
 let lastOverlayPayload: any = null;
@@ -104,20 +106,82 @@ let minimizeToMiniPlayerEnabled = false; // kept for manual enter-mini-player IP
 let closeToTrayEnabled = false;
 let isQuitting = false;
 let currentActiveDiscordId: string | null = null;
+let currentSessionToken: string | null = null;
+
+const SAFE_TRACK_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+function isSafeCacheId(id: unknown): id is string {
+  return typeof id === 'string' && SAFE_TRACK_ID_RE.test(id);
+}
+
+function resolveSafeCachePath(id: unknown, ext: '.m4a' | '.tmp'): string | null {
+  if (!isSafeCacheId(id)) return null;
+  const base = path.resolve(cacheDir);
+  const full = path.resolve(base, `${id}${ext}`);
+  return full.startsWith(base + path.sep) ? full : null;
+}
+
+function sanitizeSaveFileName(name: unknown, fallback = 'donpollo-wrapped.png'): string {
+  const base = path.basename(typeof name === 'string' ? name : fallback);
+  const cleaned = base.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
+  if (!cleaned) return fallback;
+  return cleaned.toLowerCase().endsWith('.png') ? cleaned : `${cleaned}.png`;
+}
+
+function isPrivateHostname(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h || h === 'localhost' || h === '::1' || h === '0.0.0.0' || h.endsWith('.local')) return true;
+  const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+  }
+  return false;
+}
+
+function isAllowedFetchUrl(urlStr: unknown): urlStr is string {
+  if (!urlStr || typeof urlStr !== 'string') return false;
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    try {
+      const apiOrigin = new URL(API_BASE_URL).origin;
+      if (parsed.origin === apiOrigin) return true;
+    } catch { /* ignore */ }
+    if (isPrivateHostname(parsed.hostname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 async function apiJson<T = any>(endpoint: string, options: RequestInit = {}): Promise<T | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
+    const extraHeaders = (options.headers || {}) as Record<string, string>;
+    const authHeaders: Record<string, string> =
+      currentSessionToken && !extraHeaders.Authorization && !extraHeaders.authorization
+        ? { Authorization: `Bearer ${currentSessionToken}` }
+        : {};
     const res = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
-        ...(options.headers || {}),
+        ...authHeaders,
+        ...extraHeaders,
       },
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      let detail = '';
+      try { detail = (await res.text()).slice(0, 180); } catch {}
+      console.warn(`API ${res.status} [${endpoint}]:`, detail);
+      return null;
+    }
     return (await res.json()) as T;
   } catch (err) {
     console.error(`API request failed [${endpoint}]:`, err);
@@ -126,6 +190,30 @@ async function apiJson<T = any>(endpoint: string, options: RequestInit = {}): Pr
     clearTimeout(timer);
   }
 }
+
+async function exchangeDiscordAccessToken(accessToken: string): Promise<{ token: string; discordId: string; isAdmin?: boolean } | null> {
+  if (!accessToken || typeof accessToken !== 'string') return null;
+  const data = await apiJson<{ token?: string; discordId?: string; isAdmin?: boolean }>('/api/auth/session', {
+    method: 'POST',
+    body: JSON.stringify({ access_token: accessToken.trim() }),
+    headers: {},
+  });
+  if (data?.token && data?.discordId) {
+    currentSessionToken = data.token;
+    currentActiveDiscordId = String(data.discordId);
+    return { token: data.token, discordId: String(data.discordId), isAdmin: Boolean(data.isAdmin) };
+  }
+  return null;
+}
+
+ipcMain.handle('set-session-token', async (_event, token: string | null) => {
+  currentSessionToken = typeof token === 'string' && token.trim() ? token.trim() : null;
+  return true;
+});
+
+ipcMain.handle('exchange-session-token', async (_event, accessToken: string) => {
+  return await exchangeDiscordAccessToken(accessToken);
+});
 
 async function notifyOffline(targetId: string | null) {
   if (!targetId) return;
@@ -377,6 +465,10 @@ function createWindow() {
       lyricsOverlayWindow.close();
       lyricsOverlayWindow = null;
     }
+    if (dynamicIslandWindow && !dynamicIslandWindow.isDestroyed()) {
+      dynamicIslandWindow.close();
+      dynamicIslandWindow = null;
+    }
   });
 }
 
@@ -386,7 +478,28 @@ function createWindow() {
 
 // Discord OAuth - opens a popup, never navigates the main window
 ipcMain.handle('discord-login', async (_event, authUrl: string) => {
+  // Only allow official Discord OAuth authorization URLs
+  try {
+    const parsedAuth = new URL(authUrl);
+    if (
+      parsedAuth.protocol !== 'https:' ||
+      parsedAuth.hostname.toLowerCase() !== 'discord.com' ||
+      (parsedAuth.pathname !== '/api/oauth2/authorize' && parsedAuth.pathname !== '/oauth2/authorize')
+    ) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
   return new Promise<string | null>((resolve) => {
+    let settled = false;
+    const finish = (token: string | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(token);
+    };
+
     const popup = new BrowserWindow({
       width: 500,
       height: 700,
@@ -402,31 +515,33 @@ ipcMain.handle('discord-login', async (_event, authUrl: string) => {
 
     popup.loadURL(authUrl);
 
-    // Watch every URL change inside the popup
-    const handleRedirect = (url: string) => {
-      // Discord redirects to the Vercel callback page which then tries donpollo://
-      // But we intercept the Vercel callback URL here before it can do anything
-      if (url.startsWith('https://donpollo-music-desktop.vercel.app/callback')) {
-        // The token is in the hash fragment - but webContents URL won't include hash
-        // So we also watch for the donpollo:// deep link
-      }
-      if (url.startsWith('donpollo://callback')) {
-        const hash = url.split('#')[1] || '';
-        const params = new URLSearchParams(hash);
-        const token = params.get('access_token');
-        resolve(token || null);
-        popup.close();
+    const isOfficialCallback = (url: string) => {
+      try {
+        const p = new URL(url);
+        return p.origin === 'https://donpollo-music-desktop.vercel.app' && p.pathname === '/callback';
+      } catch {
+        return false;
       }
     };
 
-    popup.webContents.on('will-navigate', (_e, url) => handleRedirect(url));
-    popup.webContents.on('will-redirect', (_e, url) => handleRedirect(url));
+    // Watch every URL change inside the popup
+    const handleRedirect = (e: Electron.Event, url: string) => {
+      if (url.startsWith('donpollo://callback')) {
+        e.preventDefault();
+        const hash = url.split('#')[1] || '';
+        const params = new URLSearchParams(hash);
+        const token = params.get('access_token');
+        finish(token || null);
+        if (!popup.isDestroyed()) popup.close();
+      }
+    };
 
-    // Also intercept when the callback page tries to redirect to donpollo://
-    // by intercepting the navigation before it goes external
+    popup.webContents.on('will-navigate', handleRedirect);
+    popup.webContents.on('will-redirect', handleRedirect);
+
+    // Also intercept when the callback page finishes loading to read the hash fragment
     popup.webContents.on('did-navigate', (_e, url) => {
-      if (url.startsWith('https://donpollo-music-desktop.vercel.app/callback')) {
-        // Inject JS to read hash and send it back
+      if (isOfficialCallback(url)) {
         popup.webContents.executeJavaScript(`
           (() => {
             const hash = window.location.hash.substring(1);
@@ -435,15 +550,15 @@ ipcMain.handle('discord-login', async (_event, authUrl: string) => {
           })()
         `).then((token: string | null) => {
           if (token) {
-            resolve(token);
-            popup.close();
+            finish(token);
+            if (!popup.isDestroyed()) popup.close();
           }
         }).catch(() => { });
       }
     });
 
     popup.on('closed', () => {
-      resolve(null);
+      finish(null);
     });
   });
 });
@@ -545,11 +660,15 @@ function createLyricsOverlayWindow() {
 
   lyricsOverlayWindow.on('closed', () => {
     lyricsOverlayWindow = null;
-    mainWindow?.webContents.send('lyrics-overlay-state', false);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('lyrics-overlay-state', false);
+    }
   });
 
-  mainWindow?.webContents.send('lyrics-overlay-state', true);
-  mainWindow?.webContents.send('lyrics-overlay-lock-state', lyricsOverlayLocked);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('lyrics-overlay-state', true);
+    mainWindow.webContents.send('lyrics-overlay-lock-state', lyricsOverlayLocked);
+  }
 }
 
 function toggleLyricsOverlay() {
@@ -568,7 +687,9 @@ function setLyricsOverlayLock(locked: boolean) {
     lyricsOverlayWindow.setAlwaysOnTop(true, 'screen-saver');
     lyricsOverlayWindow.webContents.send('lyrics-overlay-lock-state', locked);
   }
-  mainWindow?.webContents.send('lyrics-overlay-lock-state', locked);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('lyrics-overlay-lock-state', locked);
+  }
 }
 
 ipcMain.on('toggle-lyrics-overlay', () => {
@@ -592,6 +713,163 @@ ipcMain.on('set-lyrics-overlay-lock', (_event, locked: boolean) => {
   setLyricsOverlayLock(!!locked);
 });
 
+// ─── DonPollo Island (Dynamic Island Overlay) ────────────────────────────
+function createDynamicIslandWindow(openSearchAfterLoad = false) {
+  if (dynamicIslandWindow && !dynamicIslandWindow.isDestroyed()) {
+    dynamicIslandWindow.showInactive();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('dynamic-island-state', true);
+    }
+    if (openSearchAfterLoad) {
+      dynamicIslandWindow.webContents.send('dynamic-island-search-mode');
+    }
+    return;
+  }
+
+  const { workArea, workAreaSize } = screen.getPrimaryDisplay();
+  const width = 500;
+  const height = 380;
+  const x = Math.round(workArea.x + (workAreaSize.width - width) / 2);
+  const y = workArea.y;
+
+  dynamicIslandWindow = new BrowserWindow({
+    width,
+    height,
+    x,
+    y,
+    transparent: true,
+    frame: false,
+    hasShadow: false,
+    skipTaskbar: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    alwaysOnTop: true,
+    focusable: false,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      backgroundThrottling: false,
+      spellcheck: !performanceConfig.chromiumMemoryFlags,
+    },
+  });
+
+  dynamicIslandWindow.setAlwaysOnTop(true, 'screen-saver');
+  dynamicIslandWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  dynamicIslandWindow.setIgnoreMouseEvents(true, { forward: true });
+
+  if (isDev) {
+    let baseUrl = 'http://localhost:5173/';
+    try {
+      const envPath = path.join(__dirname, '../.env');
+      if (fs.existsSync(envPath) && fs.readFileSync(envPath, 'utf-8').includes('LOAD_VERCEL=true')) {
+        baseUrl = 'https://donpollo-music-desktop.vercel.app/';
+      }
+    } catch {}
+    dynamicIslandWindow.loadURL(`${baseUrl}#/dynamic-island`);
+  } else {
+    dynamicIslandWindow.loadFile(path.join(__dirname, '../dist/index.html'), { hash: '/dynamic-island' });
+  }
+
+  dynamicIslandWindow.webContents.on('did-finish-load', () => {
+    if (lastIslandPayload && dynamicIslandWindow && !dynamicIslandWindow.isDestroyed()) {
+      dynamicIslandWindow.webContents.send('dynamic-island-update', lastIslandPayload);
+    }
+    if (openSearchAfterLoad && dynamicIslandWindow && !dynamicIslandWindow.isDestroyed()) {
+      dynamicIslandWindow.webContents.send('dynamic-island-search-mode');
+    }
+  });
+
+  dynamicIslandWindow.on('app-command', (_e, cmd) => {
+    if (!dynamicIslandWindow || dynamicIslandWindow.isDestroyed()) return;
+    if (cmd === 'browser-backward') {
+      dynamicIslandWindow.webContents.send('dynamic-island-nav', 'back');
+    } else if (cmd === 'browser-forward') {
+      dynamicIslandWindow.webContents.send('dynamic-island-nav', 'forward');
+    }
+  });
+
+  dynamicIslandWindow.on('closed', () => {
+    dynamicIslandWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('dynamic-island-state', false);
+    }
+  });
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('dynamic-island-state', true);
+  }
+}
+
+function destroyDynamicIslandWindow() {
+  if (dynamicIslandWindow && !dynamicIslandWindow.isDestroyed()) {
+    dynamicIslandWindow.close();
+    dynamicIslandWindow = null;
+  }
+}
+
+function toggleDynamicIslandSearch() {
+  if (!dynamicIslandWindow || dynamicIslandWindow.isDestroyed()) {
+    createDynamicIslandWindow(true);
+    return;
+  }
+  dynamicIslandWindow.webContents.send('dynamic-island-search-mode');
+}
+
+ipcMain.on('toggle-dynamic-island', () => {
+  if (dynamicIslandWindow && !dynamicIslandWindow.isDestroyed()) {
+    destroyDynamicIslandWindow();
+  } else {
+    createDynamicIslandWindow(false);
+  }
+});
+
+ipcMain.on('set-dynamic-island-enabled', (_event, enabled: boolean) => {
+  if (enabled) createDynamicIslandWindow(false);
+  else destroyDynamicIslandWindow();
+});
+
+ipcMain.on('dynamic-island-sync', (_event, payload) => {
+  if (!payload || typeof payload !== 'object') return;
+  lastIslandPayload = lastIslandPayload ? { ...lastIslandPayload, ...payload } : payload;
+  if (dynamicIslandWindow && !dynamicIslandWindow.isDestroyed()) {
+    dynamicIslandWindow.webContents.send('dynamic-island-update', payload);
+  }
+});
+
+ipcMain.on('dynamic-island-request-sync', (event) => {
+  if (lastIslandPayload && !event.sender.isDestroyed()) {
+    event.sender.send('dynamic-island-update', lastIslandPayload);
+  }
+});
+
+ipcMain.on('dynamic-island-set-interactive', (_event, interactive: boolean, focusWindow = false) => {
+  if (!dynamicIslandWindow || dynamicIslandWindow.isDestroyed()) return;
+  dynamicIslandWindow.setIgnoreMouseEvents(!interactive, { forward: true });
+  dynamicIslandWindow.setFocusable(Boolean(focusWindow));
+  if (focusWindow) {
+    dynamicIslandWindow.show();
+    dynamicIslandWindow.focus();
+  }
+});
+
+ipcMain.on('dynamic-island-action', (_event, payload) => {
+  const focusActions = new Set(['open-app', 'open-playlist-in-app', 'open-artist-in-app']);
+  if (focusActions.has(payload?.action)) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+    if (payload?.action === 'open-app') return;
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('dynamic-island-action', payload);
+  }
+});
+
 ipcMain.on('set-minimize-to-miniplayer', (_event, _enabled) => {
   // Deprecated: minimizeToMiniPlayer setting removed from UI
 });
@@ -612,6 +890,15 @@ ipcMain.handle('save-playlist', async (_event, pl) => {
     body: JSON.stringify(pl),
   });
   return Boolean(data?.success);
+});
+
+ipcMain.handle('get-playlist-activity', async (_event, playlistId: string, limit = 40) => {
+  if (!playlistId) return [];
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 40));
+  const data = await apiJson<{ activity?: any[] }>(
+    `/api/desktop/playlists/${encodeURIComponent(playlistId)}/activity?limit=${safeLimit}`
+  );
+  return Array.isArray(data?.activity) ? data!.activity : [];
 });
 
 // ─── USER PROFILE IPC ──────────────────────────────────────────────────────
@@ -676,8 +963,8 @@ ipcMain.handle('admin-delete-badge', async (_event, badgeId) => {
   return data || { success: false };
 });
 
-ipcMain.handle('admin-toggle-user-badge', async (_event, targetDiscordId, badgeId, grant, adminId) => {
-  const actorId = adminId || currentActiveDiscordId;
+ipcMain.handle('admin-toggle-user-badge', async (_event, targetDiscordId, badgeId, grant) => {
+  const actorId = currentActiveDiscordId;
   if (!actorId || !targetDiscordId || !badgeId) return { success: false };
   const data = await apiJson(`/api/admin/user/${encodeURIComponent(targetDiscordId)}/badge`, {
     method: 'POST',
@@ -1417,6 +1704,9 @@ ipcMain.handle('search-ytm-artists', async (_event, query: string, hl = 'en', li
 });
 
 ipcMain.handle('fetch-url', async (_event, url: string) => {
+  if (!isAllowedFetchUrl(url)) {
+    throw new Error('Blocked URL');
+  }
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36' },
@@ -1432,7 +1722,17 @@ ipcMain.handle('fetch-url', async (_event, url: string) => {
     throw err;
   }
 });
-ipcMain.handle('fetch-text', async (event, url: string) => { try { const res = await fetch(url, { headers: { 'User-Agent': 'DonPollo/1.0' } }); return await res.text(); } catch (err: any) { throw err; } });
+ipcMain.handle('fetch-text', async (_event, url: string) => {
+  if (!isAllowedFetchUrl(url)) {
+    throw new Error('Blocked URL');
+  }
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': 'DonPollo/1.0' }, signal: AbortSignal.timeout(10000) });
+    return await res.text();
+  } catch (err: any) {
+    throw err;
+  }
+});
 
 ipcMain.handle('fetch-image-data-url', async (_event, url: string) => {
   try {
@@ -1460,9 +1760,10 @@ ipcMain.handle('save-image-data-url', async (_event, dataUrl: string, defaultNam
     if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
       return { saved: false };
     }
+    const safeName = sanitizeSaveFileName(defaultName);
     const { canceled, filePath } = await dialog.showSaveDialog(mainWindow!, {
       title: 'Simpan DonPollo Wrapped Card',
-      defaultPath: path.join(app.getPath('pictures'), defaultName),
+      defaultPath: path.join(app.getPath('pictures'), safeName),
       filters: [{ name: 'PNG Image', extensions: ['png'] }],
     });
     if (canceled || !filePath) return { saved: false, canceled: true };
@@ -1535,7 +1836,7 @@ ipcMain.handle('search-ytmusic', async (event, query: string, limit: number = 10
       const sectionList = tab?.tabRenderer?.content?.sectionListRenderer?.contents;
       if (!sectionList) continue;
       for (const section of sectionList) {
-        const items = section?.musicShelfRenderer?.contents || section?.musicCardShelfRenderer ? [section.musicCardShelfRenderer] : [];
+        const items = section?.musicShelfRenderer?.contents || (section?.musicCardShelfRenderer ? [section.musicCardShelfRenderer] : []);
         for (const item of items) {
           const renderer = item?.musicResponsiveListItemRenderer || item?.musicTwoRowItemRenderer;
           if (!renderer) continue;
@@ -2075,14 +2376,18 @@ function enforceCacheLimit() {
   fs.readdir(cacheDir, (err, files) => {
     if (err) return;
     let totalSize = 0;
-    const fileStats = files
-      .filter(file => file !== 'metadata.json')
-      .map(file => {
-        const filePath = path.join(cacheDir, file);
+    const fileStats: { filePath: string; size: number; mtime: number; songId: string }[] = [];
+    for (const file of files) {
+      if (!file.endsWith('.m4a')) continue;
+      const filePath = path.join(cacheDir, file);
+      try {
         const stats = fs.statSync(filePath);
         totalSize += stats.size;
-        return { filePath, size: stats.size, mtime: stats.mtime.getTime(), songId: file.replace('.m4a', '') };
-      });
+        fileStats.push({ filePath, size: stats.size, mtime: stats.mtime.getTime(), songId: file.slice(0, -4) });
+      } catch {
+        // File vanished mid-scan — ignore cleanly
+      }
+    }
 
     if (totalSize > CACHE_LIMIT_BYTES) {
       fileStats.sort((a, b) => a.mtime - b.mtime); // Oldest first
@@ -2101,9 +2406,15 @@ function enforceCacheLimit() {
 }
 
 function downloadToCache(songData: any, urlStr: string, sender: any, isTemp: boolean = false, maxRedirects: number = 5) {
-  const songId = songData.id;
-  const filePath = path.join(cacheDir, `${songId}.m4a`);
-  const tempPath = path.join(cacheDir, `${songId}.tmp`);
+  const songId = songData?.id;
+  const filePath = resolveSafeCachePath(songId, '.m4a');
+  const tempPath = resolveSafeCachePath(songId, '.tmp');
+  if (!filePath || !tempPath || !isAllowedFetchUrl(urlStr)) {
+    if (sender && !sender.isDestroyed?.()) {
+      sender.send('download-error', { id: songId, error: 'Invalid song ID or URL' });
+    }
+    return;
+  }
 
   // If already fully cached, send completion event and ensure metadata is saved
   if (fs.existsSync(filePath)) {
@@ -2251,9 +2562,15 @@ function downloadToCache(songData: any, urlStr: string, sender: any, isTemp: boo
   performDownload(urlStr, maxRedirects);
 }
 
-ipcMain.handle('check-cache', async (event, songId) => {
-  const filePath = path.join(cacheDir, `${songId}.m4a`);
-  return fs.existsSync(filePath);
+ipcMain.handle('check-cache', async (_event, songId) => {
+  const filePath = resolveSafeCachePath(songId, '.m4a');
+  if (!filePath) return false;
+  try {
+    const stats = await fs.promises.stat(filePath);
+    return stats.isFile() && stats.size >= 16384;
+  } catch {
+    return false;
+  }
 });
 
 ipcMain.on('cache-audio', (event, songData, url, isSilent, isTemp) => {
@@ -2289,9 +2606,10 @@ ipcMain.handle('get-downloaded-songs', async () => {
   });
 });
 
-ipcMain.handle('delete-downloaded-song', async (event, songId) => {
+ipcMain.handle('delete-downloaded-song', async (_event, songId) => {
   try {
-    const filePath = path.join(cacheDir, `${songId}.m4a`);
+    const filePath = resolveSafeCachePath(songId, '.m4a');
+    if (!filePath) return false;
     if (fs.existsSync(filePath)) {
       await fs.promises.unlink(filePath);
     }
@@ -2353,6 +2671,10 @@ ipcMain.handle('get-cache-size', async () => {
 });
 
 ipcMain.handle('get-cache-path', () => {
+  return cacheDir;
+});
+
+ipcMain.handle('get-cache-location', () => {
   return cacheDir;
 });
 
@@ -2471,7 +2793,8 @@ ipcMain.on('track-song', (_event, songData) => {
           if ((songData.cover || songData.thumbnail) && !data[i].cover) {
             data[i].cover = songData.cover || songData.thumbnail;
           }
-          fs.writeFileSync(analyticsPath, JSON.stringify(data));
+          fs.writeFileSync(`${analyticsPath}.tmp`, JSON.stringify(data));
+          fs.renameSync(`${analyticsPath}.tmp`, analyticsPath);
           return;
         }
       }
@@ -2492,7 +2815,8 @@ ipcMain.on('track-song', (_event, songData) => {
       timestamp: Date.now(),
     };
     data.push(entry);
-    fs.writeFileSync(analyticsPath, JSON.stringify(data));
+    fs.writeFileSync(`${analyticsPath}.tmp`, JSON.stringify(data));
+    fs.renameSync(`${analyticsPath}.tmp`, analyticsPath);
   } catch (err) {
     console.error('Error tracking song:', err);
   }
@@ -2506,7 +2830,8 @@ ipcMain.on('track-mood', (_event, payload) => {
     const moodPath = getMoodPath();
     const data = readJsonArraySafe(moodPath);
     data.push({ mood, ...(userId ? { userId } : {}), timestamp: Date.now() });
-    fs.writeFileSync(moodPath, JSON.stringify(data));
+    fs.writeFileSync(`${moodPath}.tmp`, JSON.stringify(data));
+    fs.renameSync(`${moodPath}.tmp`, moodPath);
   } catch (err) {
     console.error('Error tracking mood:', err);
   }
@@ -2851,7 +3176,11 @@ if (!gotTheLock && !isDev) {
     protocol.registerFileProtocol('donpollo-cache', (request, callback) => {
       const url = request.url.replace('donpollo-cache://', '');
       const songId = url.split('/')[0].split('?')[0];
-      const filePath = path.join(cacheDir, `${songId}.m4a`);
+      const filePath = resolveSafeCachePath(songId, '.m4a');
+      if (!filePath) {
+        callback({ error: -10 }); // net::ERR_ACCESS_DENIED
+        return;
+      }
       callback({ path: filePath });
     });
 
@@ -2876,6 +3205,9 @@ if (!gotTheLock && !isDev) {
         if (lyricsOverlayWindow && !lyricsOverlayWindow.isDestroyed()) {
           setLyricsOverlayLock(!lyricsOverlayLocked);
         }
+      });
+      globalShortcut.register('CommandOrControl+Shift+Space', () => {
+        toggleDynamicIslandSearch();
       });
     } catch (e) {
       console.warn('Failed to register global media shortcuts:', e);

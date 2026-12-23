@@ -3,7 +3,7 @@ import {
   Loader2, UserCircle, X, Edit3, MessageSquare, MinusCircle,
   PlusCircle, Clock, Trophy, Heart, ListMusic, Sparkles
 } from 'lucide-react';
-import type { DiscordUser, Page } from '../utils/mediaHelpers';
+import { getCleanThumbnail, getHighResImage, type DiscordUser, type Page } from '../utils/mediaHelpers';
 
 interface ProfilePageProps {
   isLoadingProfile: boolean;
@@ -90,17 +90,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const isPrivateStats = !isMe && !profileData?.privacySettings?.publicStats;
   const isPrivateLikes = !isMe && !profileData?.privacySettings?.publicLikedSongs;
-  const displayBanner = profileData?.bannerUrl || null;
+  const rawBanner = typeof profileData?.bannerUrl === 'string' ? profileData.bannerUrl.trim() : '';
+  const displayBanner = /^(https?:|file:|data:image\/)/i.test(rawBanner)
+    ? rawBanner.replace(/["\\\r\n]/g, '')
+    : null;
 
   return (
-    <div className="profile-container" style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <div className="profile-container" style={{ width: '100%', flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
       <div className="profile-header" style={{
         position: 'relative',
         display: 'flex',
         alignItems: 'flex-end',
         gap: '24px',
         padding: '80px 40px 40px 40px',
-        background: displayBanner ? `url(${displayBanner}) center/cover no-repeat` : 'linear-gradient(to bottom, rgba(80,80,80,0.6), rgba(18,18,18,1))',
+        background: displayBanner ? `url("${displayBanner}") center/cover no-repeat` : 'linear-gradient(to bottom, rgba(80,80,80,0.6), rgba(18,18,18,1))',
         boxShadow: '0 4px 60px rgba(0,0,0,0.5)'
       }}>
         {displayBanner && <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent, rgba(18,18,18,1))' }} />}
@@ -293,7 +296,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
       </div>
 
-      <div className="profile-content" style={{ padding: '32px 40px', display: 'flex', flexDirection: 'column', gap: '40px', flex: 1 }}>
+      <div className="profile-content" style={{ padding: '32px 40px 112px 40px', display: 'flex', flexDirection: 'column', gap: '40px', flex: '1 0 auto' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.5fr)', gap: '40px', alignItems: 'start' }}>
           {/* Kiri: Stats & Liked Songs */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '40px' }}>
@@ -373,13 +376,32 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <h2 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px' }}><ListMusic size={20} color="var(--accent-primary)" /> {t('publicPlaylists')}</h2>
               {profileData?.playlists?.length > 0 ? (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '20px' }}>
-                  {profileData.playlists.map((pl: any) => (
+                  {profileData.playlists.map((pl: any) => {
+                    const firstSong = pl.songs?.[0];
+                    const fallbackCover = firstSong
+                      ? (getCleanThumbnail(firstSong.thumbnail) || getHighResImage(firstSong.cover))
+                      : '';
+                    const initialCover = pl.avatar || fallbackCover;
+                    return (
                     <div key={pl.id} className="playlist-card" style={{ background: 'var(--bg-card)', padding: '16px', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s', border: '1px solid var(--border-color)' }} onClick={() => { if (navigate) navigate('playlist-detail', { playlistId: pl.id }); else { setActivePlaylistId(pl.id); setActivePage('playlist-detail'); } }}>
-                      <div style={{ width: '100%', aspectRatio: '1', borderRadius: '8px', overflow: 'hidden', marginBottom: '12px', background: 'var(--bg-card-hover)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {pl.avatar ? (
-                          <img src={pl.avatar} alt={pl.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        ) : (
-                          <ListMusic size={40} color="var(--text-muted)" />
+                      <div style={{ position: 'relative', width: '100%', aspectRatio: '1', borderRadius: '8px', overflow: 'hidden', marginBottom: '12px', background: 'var(--bg-card-hover)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <ListMusic size={40} color="var(--text-muted)" />
+                        {initialCover && (
+                          <img
+                            src={initialCover}
+                            alt={pl.name}
+                            decoding="async"
+                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (fallbackCover && img.dataset.fallbackStep !== '1' && img.src !== fallbackCover) {
+                                img.dataset.fallbackStep = '1';
+                                img.src = fallbackCover;
+                              } else {
+                                img.style.display = 'none';
+                              }
+                            }}
+                          />
                         )}
                       </div>
                       <div style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{pl.name}</div>
@@ -411,7 +433,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                         </button>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div style={{ fontSize: '14px', color: 'var(--text-muted)' }}>Tidak ada playlist publik.</div>

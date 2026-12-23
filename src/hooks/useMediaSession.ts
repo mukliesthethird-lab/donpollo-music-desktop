@@ -10,6 +10,8 @@ interface UseMediaSessionParams {
   audioRef: React.RefObject<HTMLAudioElement | null>;
   setProgress: (val: number) => void;
   togglePlayRef: React.RefObject<() => void>;
+  playRef?: React.RefObject<() => void>;
+  pauseRef?: React.RefObject<() => void>;
   handlePrevRef: React.RefObject<() => void>;
   handleNextRef: React.RefObject<() => void>;
   isGuestRef?: React.RefObject<boolean>;
@@ -25,6 +27,8 @@ export function useMediaSession({
   audioRef,
   setProgress,
   togglePlayRef,
+  playRef,
+  pauseRef,
   handlePrevRef,
   handleNextRef,
   isGuestRef,
@@ -100,35 +104,62 @@ export function useMediaSession({
       try { ms.setActionHandler(action, handler); } catch {}
     };
 
-    safeSetHandler('play', () => togglePlayRef.current?.());
-    safeSetHandler('pause', () => togglePlayRef.current?.());
+    safeSetHandler('play', () => {
+      if (isGuestRef?.current) return;
+      if (playRef?.current) {
+        playRef.current();
+      } else if (audioRef.current?.paused) {
+        togglePlayRef.current?.();
+      }
+    });
+    safeSetHandler('pause', () => {
+      if (isGuestRef?.current) return;
+      if (pauseRef?.current) {
+        pauseRef.current();
+      } else if (audioRef.current && !audioRef.current.paused) {
+        togglePlayRef.current?.();
+      }
+    });
     safeSetHandler('previoustrack', () => handlePrevRef.current?.());
     safeSetHandler('nexttrack', () => handleNextRef.current?.());
     safeSetHandler('seekto', (details) => {
       if (isGuestRef?.current) return;
-      if (audioRef.current && typeof details.seekTime === 'number') {
-        audioRef.current.currentTime = details.seekTime;
-        setProgress(details.seekTime);
+      const audio = audioRef.current;
+      if (audio && typeof details.seekTime === 'number' && Number.isFinite(details.seekTime)) {
+        const maxDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : details.seekTime;
+        const clamped = Math.max(0, Math.min(details.seekTime, maxDur));
+        audio.currentTime = clamped;
+        setProgress(clamped);
         onHostSeekRef?.current?.();
       }
     });
     safeSetHandler('seekbackward', (details) => {
       if (isGuestRef?.current) return;
-      if (audioRef.current) {
-        const nextT = Math.max(0, audioRef.current.currentTime - (details.seekOffset || 15));
-        audioRef.current.currentTime = nextT;
+      const audio = audioRef.current;
+      if (audio) {
+        const offset = typeof details.seekOffset === 'number' && Number.isFinite(details.seekOffset) ? details.seekOffset : 15;
+        const nextT = Math.max(0, audio.currentTime - offset);
+        audio.currentTime = nextT;
         setProgress(nextT);
         onHostSeekRef?.current?.();
       }
     });
     safeSetHandler('seekforward', (details) => {
       if (isGuestRef?.current) return;
-      if (audioRef.current) {
-        const nextT = Math.min(audioRef.current.duration || duration, audioRef.current.currentTime + (details.seekOffset || 30));
-        audioRef.current.currentTime = nextT;
+      const audio = audioRef.current;
+      if (audio) {
+        const offset = typeof details.seekOffset === 'number' && Number.isFinite(details.seekOffset) ? details.seekOffset : 30;
+        const maxDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : audio.currentTime + offset;
+        const nextT = Math.min(maxDur, audio.currentTime + offset);
+        audio.currentTime = nextT;
         setProgress(nextT);
         onHostSeekRef?.current?.();
       }
     });
-  }, [duration, audioRef, setProgress, togglePlayRef, handlePrevRef, handleNextRef, isGuestRef, onHostSeekRef]);
+
+    return () => {
+      const actions: MediaSessionAction[] = ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto', 'seekbackward', 'seekforward'];
+      actions.forEach((a) => safeSetHandler(a, null));
+    };
+  }, [audioRef, setProgress, togglePlayRef, playRef, pauseRef, handlePrevRef, handleNextRef, isGuestRef, onHostSeekRef]);
 }

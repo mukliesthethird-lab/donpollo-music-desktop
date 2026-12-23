@@ -66,6 +66,7 @@ interface SettingsPageProps {
   handleChangeCacheDir: () => void;
   handleClearCache: () => void;
   showToast: (msg: string, type?: any) => void;
+  onStartIslandTour?: () => void;
   t: (key: any, params?: Record<string, string>) => string;
 }
 
@@ -107,6 +108,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   handleChangeCacheDir,
   handleClearCache,
   showToast,
+  onStartIslandTour,
   t,
 }) => {
   const activePerf: PerformanceConfig = normalizePerformanceConfig(settings?.performance || DEFAULT_PERFORMANCE_CONFIG);
@@ -751,6 +753,61 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {settings.closeToTray && <Check size={14} />}
         </button>
       </div>
+
+      <div className="settings-row" data-tour="dynamic-island-setting">
+        <div>
+          <div className="settings-label">{t('dynamicIslandLabel')}</div>
+          <div className="settings-desc">{t('dynamicIslandDesc')}</div>
+        </div>
+        <button className={`settings-toggle ${settings.dynamicIslandEnabled ? 'on' : ''}`}
+          onClick={() => {
+            const newVal = !settings.dynamicIslandEnabled;
+            setSettings((p: any) => {
+              const updated = { ...p, dynamicIslandEnabled: newVal };
+              localStorage.setItem('donpollo_settings', JSON.stringify(updated));
+              return updated;
+            });
+            (window as any).electronAPI?.setDynamicIslandEnabled?.(newVal);
+          }}>
+          {settings.dynamicIslandEnabled && <Check size={14} />}
+        </button>
+      </div>
+      {settings.dynamicIslandEnabled && (
+        <div className="settings-row">
+          <div>
+            <div className="settings-label">{t('dynamicIslandModeLabel')}</div>
+            <div className="settings-desc">{t('dynamicIslandModeDesc')}</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {onStartIslandTour && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={onStartIslandTour}
+                style={{ padding: '6px 12px', fontSize: '12px', whiteSpace: 'nowrap' }}
+              >
+                {t('dynamicIslandTourBtn')}
+              </button>
+            )}
+            <select
+              className="settings-select"
+              value={settings.dynamicIslandMode || 'auto-hide'}
+              onChange={(e) => {
+                const modeVal = e.target.value;
+                setSettings((p: any) => {
+                  const updated = { ...p, dynamicIslandMode: modeVal };
+                  localStorage.setItem('donpollo_settings', JSON.stringify(updated));
+                  return updated;
+                });
+              }}
+            >
+              <option value="auto-hide">{t('dynamicIslandModeAutoHide')}</option>
+              <option value="hide-when-paused">{t('dynamicIslandModeHidePaused')}</option>
+              <option value="always">{t('dynamicIslandModeAlways')}</option>
+            </select>
+          </div>
+        </div>
+      )}
     </div>
 
     {/* Audio & Equalizer */}

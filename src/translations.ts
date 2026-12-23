@@ -428,6 +428,7 @@ type TranslationKeys = {
   trendingLocal: string;
   toastHistoryCleared: string;
   toastPlaylistDeleted: string;
+  toastQueueCleared: string;
   toastPlaylistCreated: string;
   toastImportSuccess: string;
   toastAddedToPlaylist: string;
@@ -886,6 +887,122 @@ type TranslationKeys = {
   qaConfirmReject: string;
   verifiedLyrics: string;
   wordSyncedBy: string;
+  adminSessionExpired: string;
+  adminAccessDenied: string;
+  adminOverviewLoadFailed: string;
+  adminUserDetailLoadFailed: string;
+  wleCloseQaPreviewTooltip: string;
+  activityTab: string;
+  activityTitle: string;
+  activityEmpty: string;
+  activityAddedSong: string;
+  activityRemovedSong: string;
+  activityJoinedCollab: string;
+  activityRestore: string;
+  activityRestoredToast: string;
+  activityJustNow: string;
+  dynamicIslandLabel: string;
+  dynamicIslandDesc: string;
+  dynamicIslandModeLabel: string;
+  dynamicIslandModeDesc: string;
+  dynamicIslandModeAlways: string;
+  dynamicIslandModeAutoHide: string;
+  dynamicIslandModeHidePaused: string;
+  dynamicIslandTourBtn: string;
+  diNowPlaying: string;
+  diNoSongPlaying: string;
+  diOpenSearchToPlay: string;
+  diPartyGuest: string;
+  diBy: string;
+  diSearch: string;
+  diAddToQueue: string;
+  diTypeSongOrArtist: string;
+  diFindSongToQueue: string;
+  diPartyGuestPlaceholder: string;
+  diArtists: string;
+  diSongs: string;
+  diArtistBadge: string;
+  diSeeAllSongs: string;
+  diSearching: string;
+  diNoMatches: string;
+  diLoadingTracks: string;
+  diNoSongsFound: string;
+  diNoMatchingTracks: string;
+  diPopular: string;
+  diLatest: string;
+  diSearchInArtist: string;
+  diOpenArtistInApp: string;
+  diQueue: string;
+  diQueueEmpty: string;
+  diTrackSingular: string;
+  diTrackPlural: string;
+  diClear: string;
+  diConfirm: string;
+  diAuto: string;
+  diDragToReorder: string;
+  diAddSongToQueue: string;
+  diRemoveFromQueue: string;
+  diPlaylists: string;
+  diNoPlaylistsYet: string;
+  diFilterTracks: string;
+  diPlaylistEmpty: string;
+  diOpenInApp: string;
+  diShufflePlay: string;
+  diPlayAll: string;
+  diFilterSongs: string;
+  diMoveToPlayNext: string;
+  diPlayNext: string;
+  diRepeatOneMore: string;
+  diGoToArtist: string;
+  diLike: string;
+  diUnlike: string;
+  diMoreOptions: string;
+  diBack: string;
+  diForward: string;
+  diClose: string;
+  diClearSearch: string;
+  diMute: string;
+  diShuffle: string;
+  diLoop: string;
+  diOpenApp: string;
+  diQuickSearch: string;
+  diPartyJustAdded: string;
+  diPartyBulkAddedTitle: string;
+  diPartyBulkAddedSub: string;
+  diPartyRemovedTitle: string;
+  diPartyClearedTitle: string;
+  diPartyClearedSub: string;
+  diPartyGuestJoinedTitle: string;
+  diPartyGuestJoinedSub: string;
+  diPartyGuestLeftTitle: string;
+  diPartyGuestLeftSub: string;
+  diPartyIncomingReqTitle: string;
+  diPartyIncomingReqSub: string;
+  diPartyJoinedHostTitle: string;
+  diPartyJoinedHostSub: string;
+  diPartyReqRejectedSub: string;
+  diPartyKickedTitle: string;
+  diPartyKickedSub: string;
+  diPartyYouKickedTitle: string;
+  diPartyYouKickedSub: string;
+  diPartyPeerKickedTitle: string;
+  diPartyPeerKickedSub: string;
+  diPartyHostLeftTitle: string;
+  diPartyHostLeftSub: string;
+  diTourSkip: string;
+  diTourPrev: string;
+  diTourNext: string;
+  diTourDone: string;
+  diTourStep1Title: string;
+  diTourStep1Desc: string;
+  diTourStep2Title: string;
+  diTourStep2Desc: string;
+  diTourStep3Title: string;
+  diTourStep3Desc: string;
+  diTourStep4Title: string;
+  diTourStep4Desc: string;
+  diTourStep5Title: string;
+  diTourStep5Desc: string;
 };
 
 const translations: Record<Language, TranslationKeys> = {
@@ -1315,6 +1432,7 @@ const translations: Record<Language, TranslationKeys> = {
     trendingLocal: 'Sedang Tren di',
     toastHistoryCleared: 'Riwayat dihapus.',
     toastPlaylistDeleted: 'Playlist dihapus.',
+    toastQueueCleared: 'Antrean dikosongkan.',
     toastPlaylistCreated: 'berhasil dibuat!',
     toastImportSuccess: 'berhasil diimpor!',
     toastAddedToPlaylist: 'Lagu ditambahkan ke {playlist}!',
@@ -1493,7 +1611,7 @@ const translations: Record<Language, TranslationKeys> = {
     focusRecap: 'Rangkuman Fokus',
     focusSongsPlayed: 'lagu diputar',
     focusTotalTime: 'Total waktu fokus',
-    focusSessionComplete: 'Sesi fokus selesai! 🎉',
+    focusSessionComplete: 'Sesi fokus selesai!',
     focusSetup25: '25 menit',
     focusSetup45: '45 menit',
     focusSetup60: '60 menit',
@@ -1773,6 +1891,122 @@ const translations: Record<Language, TranslationKeys> = {
     qaConfirmReject: 'Konfirmasi Tolak',
     verifiedLyrics: 'Lirik Terverifikasi',
     wordSyncedBy: 'Word-synced lyrics by',
+    adminSessionExpired: 'Sesi login kedaluwarsa — silakan logout & login Discord ulang',
+    adminAccessDenied: 'Akses ditolak: akun ini bukan Admin',
+    adminOverviewLoadFailed: 'Gagal memuat data Admin Overview ({status})',
+    adminUserDetailLoadFailed: 'Gagal mengambil detail user',
+    wleCloseQaPreviewTooltip: 'Tutup preview QA sebelum mempublish lirik lagu ini',
+    activityTab: 'Aktivitas',
+    activityTitle: 'Aktivitas Playlist',
+    activityEmpty: 'Belum ada aktivitas tercatat.',
+    activityAddedSong: 'menambahkan',
+    activityRemovedSong: 'menghapus',
+    activityJoinedCollab: 'bergabung sebagai kolaborator',
+    activityRestore: 'Pulihkan',
+    activityRestoredToast: 'Lagu dipulihkan ke playlist!',
+    activityJustNow: 'Baru saja',
+    dynamicIslandLabel: 'DonPollo Island (Dynamic Island)',
+    dynamicIslandDesc: 'Kapsul overlay mengambang di atas layar untuk kontrol cepat, queue, playlist & Quick Search (Ctrl+Shift+Space).',
+    dynamicIslandModeLabel: 'Perilaku DonPollo Island',
+    dynamicIslandModeDesc: 'Atur apakah pil selalu tampil atau otomatis ngumpet ke tepi atas layar saat idle.',
+    dynamicIslandModeAlways: 'Selalu Tampil',
+    dynamicIslandModeAutoHide: 'Ngumpet ke Atas (Auto-Hide)',
+    dynamicIslandModeHidePaused: 'Ngumpet Saat Pause / Idle',
+    dynamicIslandTourBtn: 'Tur Island',
+    diNowPlaying: 'Sedang Diputar',
+    diNoSongPlaying: 'Tidak ada lagu diputar',
+    diOpenSearchToPlay: 'Buka pencarian untuk memutar',
+    diPartyGuest: 'Tamu Party',
+    diBy: 'oleh',
+    diSearch: 'Cari',
+    diAddToQueue: 'Tambah ke Antrean',
+    diTypeSongOrArtist: 'Ketik lagu atau artis...',
+    diFindSongToQueue: 'Cari lagu untuk antrean...',
+    diPartyGuestPlaceholder: 'Listening Party (Mode tamu)',
+    diArtists: 'Artis',
+    diSongs: 'Lagu',
+    diArtistBadge: 'Artis',
+    diSeeAllSongs: 'Lihat semua lagu',
+    diSearching: 'Mencari...',
+    diNoMatches: 'Tidak ada hasil',
+    diLoadingTracks: 'Memuat lagu...',
+    diNoSongsFound: 'Lagu tidak ditemukan',
+    diNoMatchingTracks: 'Tidak ada lagu cocok',
+    diPopular: 'Populer',
+    diLatest: 'Terbaru',
+    diSearchInArtist: 'Cari di',
+    diOpenArtistInApp: 'Buka Artis di App',
+    diQueue: 'Antrean',
+    diQueueEmpty: 'Antrean kosong',
+    diTrackSingular: 'lagu',
+    diTrackPlural: 'lagu',
+    diClear: 'Hapus',
+    diConfirm: 'Yakin?',
+    diAuto: 'Auto',
+    diDragToReorder: 'Geser untuk urutkan',
+    diAddSongToQueue: 'Tambah lagu ke Antrean',
+    diRemoveFromQueue: 'Hapus dari Antrean',
+    diPlaylists: 'Playlist',
+    diNoPlaylistsYet: 'Belum ada playlist',
+    diFilterTracks: 'Filter lagu di playlist...',
+    diPlaylistEmpty: 'Playlist kosong',
+    diOpenInApp: 'Buka di App',
+    diShufflePlay: 'Putar Acak',
+    diPlayAll: 'Putar Semua',
+    diFilterSongs: 'Filter lagu',
+    diMoveToPlayNext: 'Putar Berikutnya',
+    diPlayNext: 'Putar Berikutnya',
+    diRepeatOneMore: 'Ulangi 1x Lagi',
+    diGoToArtist: 'Lihat Artis',
+    diLike: 'Suka',
+    diUnlike: 'Batal Suka',
+    diMoreOptions: 'Opsi lain',
+    diBack: 'Kembali',
+    diForward: 'Maju',
+    diClose: 'Tutup',
+    diClearSearch: 'Hapus pencarian',
+    diMute: 'Bisukan',
+    diShuffle: 'Acak',
+    diLoop: 'Ulangi',
+    diOpenApp: 'Buka Don Pollo Music',
+    diQuickSearch: 'Cari Cepat (Ctrl+Shift+Space)',
+    diPartyJustAdded: '{name} menambahkan',
+    diPartyBulkAddedTitle: '{name} menambahkan {count} lagu',
+    diPartyBulkAddedSub: 'Ditambahkan ke antrean party',
+    diPartyRemovedTitle: '{name} menghapus',
+    diPartyClearedTitle: '{name} mengosongkan antrean',
+    diPartyClearedSub: 'Antrean party diperbarui',
+    diPartyGuestJoinedTitle: '{name} bergabung',
+    diPartyGuestJoinedSub: 'Ikut mendengarkan party',
+    diPartyGuestLeftTitle: '{name} keluar',
+    diPartyGuestLeftSub: 'Keluar dari party',
+    diPartyIncomingReqTitle: '{name} ingin ikut',
+    diPartyIncomingReqSub: 'Buka app untuk menerima',
+    diPartyJoinedHostTitle: 'Bergabung dengan {name}',
+    diPartyJoinedHostSub: 'Terhubung ke party',
+    diPartyReqRejectedSub: 'Permintaan ditolak',
+    diPartyKickedTitle: 'Dikeluarkan dari party',
+    diPartyKickedSub: 'Host mengeluarkanmu',
+    diPartyYouKickedTitle: '{name} dikeluarkan',
+    diPartyYouKickedSub: 'Dikeluarkan dari party',
+    diPartyPeerKickedTitle: '{name} dikick dari party',
+    diPartyPeerKickedSub: 'oleh host',
+    diPartyHostLeftTitle: 'Party berakhir',
+    diPartyHostLeftSub: 'Host meninggalkan party',
+    diTourSkip: 'Lewati',
+    diTourPrev: 'Kembali',
+    diTourNext: 'Lanjut',
+    diTourDone: 'Selesai',
+    diTourStep1Title: 'Kontrol Putar & Tooltip Live',
+    diTourStep1Desc: 'Hover/geser progress bar untuk lihat m:ss dan volume untuk %. Klik ikon atas untuk Like, Queue, Playlists, Search, atau buka app.',
+    diTourStep2Title: 'Spotlight Search (Ctrl+Shift+Space)',
+    diTourStep2Desc: 'Cari lagu & artis (slideshow horizontal). Bisa Back/Forward pakai Mouse 4/5 dan otomatis ngumpet setelah 4 detik idle.',
+    diTourStep3Title: 'Queue Interaktif & Avatar Request',
+    diTourStep3Desc: 'Drag ikon grip untuk ubah urutan, klik Heart untuk Like, "+" di kanan atas, Clear 2-tap, dan lihat avatar siapa yang request lagu.',
+    diTourStep4Title: 'Rak Playlist Piringan Hitam',
+    diTourStep4Desc: 'Scroll horizontal pakai roda mouse, hover cover agar piringan berputar keluar, lalu klik untuk melihat & putar lagu satuan.',
+    diTourStep5Title: 'Auto-Hide & Pengaturan di Settings',
+    diTourStep5Desc: 'Defaultnya ngumpet ke tepi atas — hover garis tipis untuk memunculkan. Ubah mode atau nonaktifkan kapan saja lewat Settings.',
   },
 
   en: {
@@ -2201,6 +2435,7 @@ const translations: Record<Language, TranslationKeys> = {
     trendingLocal: 'Trending in',
     toastHistoryCleared: 'History cleared.',
     toastPlaylistDeleted: 'Playlist deleted.',
+    toastQueueCleared: 'Queue cleared.',
     toastPlaylistCreated: 'created successfully!',
     toastImportSuccess: 'imported successfully!',
     toastAddedToPlaylist: 'Song added to {playlist}!',
@@ -2379,7 +2614,7 @@ const translations: Record<Language, TranslationKeys> = {
     focusRecap: 'Focus Recap',
     focusSongsPlayed: 'songs played',
     focusTotalTime: 'Total focus time',
-    focusSessionComplete: 'Focus session complete! 🎉',
+    focusSessionComplete: 'Focus session complete!',
     focusSetup25: '25 minutes',
     focusSetup45: '45 minutes',
     focusSetup60: '60 minutes',
@@ -2659,6 +2894,122 @@ const translations: Record<Language, TranslationKeys> = {
     qaConfirmReject: 'Confirm Reject',
     verifiedLyrics: 'Verified Lyrics',
     wordSyncedBy: 'Word-synced lyrics by',
+    adminSessionExpired: 'Login session expired — please log out and sign in with Discord again',
+    adminAccessDenied: 'Access denied: this account is not an Admin',
+    adminOverviewLoadFailed: 'Failed to load Admin Overview ({status})',
+    adminUserDetailLoadFailed: 'Failed to fetch user details',
+    wleCloseQaPreviewTooltip: 'Close QA preview before publishing lyrics for this song',
+    activityTab: 'Activity',
+    activityTitle: 'Playlist Activity',
+    activityEmpty: 'No activity recorded yet.',
+    activityAddedSong: 'added',
+    activityRemovedSong: 'removed',
+    activityJoinedCollab: 'joined as a collaborator',
+    activityRestore: 'Restore',
+    activityRestoredToast: 'Song restored to playlist!',
+    activityJustNow: 'Just now',
+    dynamicIslandLabel: 'DonPollo Island (Dynamic Island)',
+    dynamicIslandDesc: 'Floating top-center capsule overlay for quick controls, queue, playlists & Quick Search (Ctrl+Shift+Space).',
+    dynamicIslandModeLabel: 'Island Behavior',
+    dynamicIslandModeDesc: 'Choose whether the pill stays visible or tucks neatly into the top edge when idle.',
+    dynamicIslandModeAlways: 'Always Visible',
+    dynamicIslandModeAutoHide: 'Auto-Hide (Tuck to Top)',
+    dynamicIslandModeHidePaused: 'Hide When Paused / Idle',
+    dynamicIslandTourBtn: 'Island Tour',
+    diNowPlaying: 'Now Playing',
+    diNoSongPlaying: 'No song playing',
+    diOpenSearchToPlay: 'Open search to play',
+    diPartyGuest: 'Party Guest',
+    diBy: 'by',
+    diSearch: 'Search',
+    diAddToQueue: 'Add to Queue',
+    diTypeSongOrArtist: 'Type a song or artist...',
+    diFindSongToQueue: 'Find a song to queue...',
+    diPartyGuestPlaceholder: 'Listening Party (Guest mode)',
+    diArtists: 'Artists',
+    diSongs: 'Songs',
+    diArtistBadge: 'Artist',
+    diSeeAllSongs: 'See all songs',
+    diSearching: 'Searching...',
+    diNoMatches: 'No matches found',
+    diLoadingTracks: 'Loading tracks...',
+    diNoSongsFound: 'No songs found',
+    diNoMatchingTracks: 'No matching tracks',
+    diPopular: 'Popular',
+    diLatest: 'Latest',
+    diSearchInArtist: 'Search in',
+    diOpenArtistInApp: 'Open Artist in App',
+    diQueue: 'Queue',
+    diQueueEmpty: 'Queue is empty',
+    diTrackSingular: 'track',
+    diTrackPlural: 'tracks',
+    diClear: 'Clear',
+    diConfirm: 'Confirm?',
+    diAuto: 'Auto',
+    diDragToReorder: 'Drag to reorder',
+    diAddSongToQueue: 'Add song to Queue',
+    diRemoveFromQueue: 'Remove from Queue',
+    diPlaylists: 'Playlists',
+    diNoPlaylistsYet: 'No playlists yet',
+    diFilterTracks: 'Filter tracks in playlist...',
+    diPlaylistEmpty: 'Playlist is empty',
+    diOpenInApp: 'Open in App',
+    diShufflePlay: 'Shuffle Play',
+    diPlayAll: 'Play All',
+    diFilterSongs: 'Filter songs',
+    diMoveToPlayNext: 'Move to Play Next',
+    diPlayNext: 'Play Next',
+    diRepeatOneMore: 'Repeat 1 More',
+    diGoToArtist: 'Go to Artist',
+    diLike: 'Like',
+    diUnlike: 'Unlike',
+    diMoreOptions: 'More options',
+    diBack: 'Back',
+    diForward: 'Forward',
+    diClose: 'Close',
+    diClearSearch: 'Clear search',
+    diMute: 'Mute',
+    diShuffle: 'Shuffle',
+    diLoop: 'Loop',
+    diOpenApp: 'Open Don Pollo Music',
+    diQuickSearch: 'Quick Search (Ctrl+Shift+Space)',
+    diPartyJustAdded: '{name} just added',
+    diPartyBulkAddedTitle: '{name} added {count} songs',
+    diPartyBulkAddedSub: 'Added to party queue',
+    diPartyRemovedTitle: '{name} removed',
+    diPartyClearedTitle: '{name} cleared the queue',
+    diPartyClearedSub: 'Party queue updated',
+    diPartyGuestJoinedTitle: '{name} joined',
+    diPartyGuestJoinedSub: 'Joined the party',
+    diPartyGuestLeftTitle: '{name} left',
+    diPartyGuestLeftSub: 'Left the party',
+    diPartyIncomingReqTitle: '{name} wants to join',
+    diPartyIncomingReqSub: 'Open app to accept',
+    diPartyJoinedHostTitle: 'Listening with {name}',
+    diPartyJoinedHostSub: 'Connected to party',
+    diPartyReqRejectedSub: 'Request declined',
+    diPartyKickedTitle: 'Removed from party',
+    diPartyKickedSub: 'The host removed you',
+    diPartyYouKickedTitle: 'Removed {name}',
+    diPartyYouKickedSub: 'Removed from your party',
+    diPartyPeerKickedTitle: '{name} was kicked from party',
+    diPartyPeerKickedSub: 'by the host',
+    diPartyHostLeftTitle: 'Party ended',
+    diPartyHostLeftSub: 'The host left the party',
+    diTourSkip: 'Skip',
+    diTourPrev: 'Back',
+    diTourNext: 'Next',
+    diTourDone: 'Done',
+    diTourStep1Title: 'Playback & Live Tooltips',
+    diTourStep1Desc: 'Hover or drag the progress bar for m:ss and volume for %. Top icons jump straight to Like, Queue, Playlists, Search, or the app.',
+    diTourStep2Title: 'Spotlight Search (Ctrl+Shift+Space)',
+    diTourStep2Desc: 'Search songs & artists (horizontal slideshow). Navigate with Mouse 4/5, and Search auto-hides after 4s idle.',
+    diTourStep3Title: 'Interactive Queue & Requester Avatars',
+    diTourStep3Desc: 'Drag the grip handle to reorder, inline Heart to like, "+" top-right, 2-tap Clear, and requester avatars during Listen Along.',
+    diTourStep4Title: 'Vinyl Record Crate Playlists',
+    diTourStep4Desc: 'Scroll horizontally with your mouse wheel, hover sleeves to spin out the vinyl disc, and click any track to play it solo.',
+    diTourStep5Title: 'Auto-Hide & Settings Control',
+    diTourStep5Desc: 'Auto-Hide tucks neatly to the top edge—hover the slim handle to reveal. Switch modes or disable anytime in Settings.',
   },
 
   ja: {
@@ -3087,6 +3438,7 @@ const translations: Record<Language, TranslationKeys> = {
     trendingLocal: 'トレンド:',
     toastHistoryCleared: '履歴を削除しました。',
     toastPlaylistDeleted: 'プレイリストを削除しました。',
+    toastQueueCleared: 'キューをクリアしました。',
     toastPlaylistCreated: 'を作成しました！',
     toastImportSuccess: 'を正常にインポートしました！',
     toastAddedToPlaylist: '{playlist}に追加しました！',
@@ -3265,7 +3617,7 @@ const translations: Record<Language, TranslationKeys> = {
     focusRecap: 'フォーカスまとめ',
     focusSongsPlayed: '曲再生',
     focusTotalTime: '合計フォーカス時間',
-    focusSessionComplete: 'フォーカスセッション完了！🎉',
+    focusSessionComplete: 'フォーカスセッション完了！',
     focusSetup25: '25分',
     focusSetup45: '45分',
     focusSetup60: '60分',
@@ -3545,6 +3897,122 @@ const translations: Record<Language, TranslationKeys> = {
     qaConfirmReject: '却下を確定',
     verifiedLyrics: '認証済み歌詞',
     wordSyncedBy: '単語同期歌詞:',
+    adminSessionExpired: 'ログインセッションの有効期限が切れました。ログアウトしてDiscordで再ログインしてください',
+    adminAccessDenied: 'アクセスが拒否されました：このアカウントは管理者ではありません',
+    adminOverviewLoadFailed: '管理者概要の読み込みに失敗しました ({status})',
+    adminUserDetailLoadFailed: 'ユーザー詳細の取得に失敗しました',
+    wleCloseQaPreviewTooltip: 'この曲の歌詞を公開する前にQAプレビューを閉じてください',
+    activityTab: 'アクティビティ',
+    activityTitle: 'プレイリスト履歴',
+    activityEmpty: 'まだアクティビティがありません。',
+    activityAddedSong: '追加:',
+    activityRemovedSong: '削除:',
+    activityJoinedCollab: 'が共同編集者として参加しました',
+    activityRestore: '復元',
+    activityRestoredToast: '曲をプレイリストに復元しました！',
+    activityJustNow: 'たった今',
+    dynamicIslandLabel: 'DonPollo Island (Dynamic Island)',
+    dynamicIslandDesc: 'クイック操作・キュー・プレイリスト・クイック検索用のフローティング上部カプセル (Ctrl+Shift+Space)。',
+    dynamicIslandModeLabel: 'アイランドの動作',
+    dynamicIslandModeDesc: '常に表示するか、アイドル時に画面上端へ自動で隠すかを選択できます。',
+    dynamicIslandModeAlways: '常に表示',
+    dynamicIslandModeAutoHide: '自動で上端に隠す (Auto-Hide)',
+    dynamicIslandModeHidePaused: '一時停止・待機時に隠す',
+    dynamicIslandTourBtn: 'ツアーを見る',
+    diNowPlaying: '再生中',
+    diNoSongPlaying: '再生中の曲はありません',
+    diOpenSearchToPlay: '検索を開いて再生',
+    diPartyGuest: 'パーティゲスト',
+    diBy: '/',
+    diSearch: '検索',
+    diAddToQueue: 'キューに追加',
+    diTypeSongOrArtist: '曲やアーティストを入力...',
+    diFindSongToQueue: 'キューに入れる曲を検索...',
+    diPartyGuestPlaceholder: 'リスニングパーティ (ゲスト)',
+    diArtists: 'アーティスト',
+    diSongs: '曲',
+    diArtistBadge: 'アーティスト',
+    diSeeAllSongs: 'すべての曲を見る',
+    diSearching: '検索中...',
+    diNoMatches: '見つかりません',
+    diLoadingTracks: '読み込み中...',
+    diNoSongsFound: '曲が見つかりません',
+    diNoMatchingTracks: '一致する曲がありません',
+    diPopular: '人気',
+    diLatest: '最新',
+    diSearchInArtist: '内を検索:',
+    diOpenArtistInApp: 'アプリでアーティストを開く',
+    diQueue: 'キュー',
+    diQueueEmpty: 'キューは空です',
+    diTrackSingular: '曲',
+    diTrackPlural: '曲',
+    diClear: 'クリア',
+    diConfirm: '確定?',
+    diAuto: '自動',
+    diDragToReorder: 'ドラッグして並べ替え',
+    diAddSongToQueue: 'キューに曲を追加',
+    diRemoveFromQueue: 'キューから削除',
+    diPlaylists: 'プレイリスト',
+    diNoPlaylistsYet: 'プレイリストがありません',
+    diFilterTracks: 'プレイリスト内を検索...',
+    diPlaylistEmpty: 'プレイリストは空です',
+    diOpenInApp: 'アプリで開く',
+    diShufflePlay: 'シャッフル再生',
+    diPlayAll: 'すべて再生',
+    diFilterSongs: '曲を絞り込む',
+    diMoveToPlayNext: '次に再生へ移動',
+    diPlayNext: '次に再生',
+    diRepeatOneMore: 'もう1回再生',
+    diGoToArtist: 'アーティストを見る',
+    diLike: 'いいね',
+    diUnlike: 'いいね解除',
+    diMoreOptions: 'その他',
+    diBack: '戻る',
+    diForward: '進む',
+    diClose: '閉じる',
+    diClearSearch: '検索をクリア',
+    diMute: 'ミュート',
+    diShuffle: 'シャッフル',
+    diLoop: 'リピート',
+    diOpenApp: 'Don Pollo Musicを開く',
+    diQuickSearch: 'クイック検索 (Ctrl+Shift+Space)',
+    diPartyJustAdded: '{name} が追加',
+    diPartyBulkAddedTitle: '{name} が{count}曲を追加',
+    diPartyBulkAddedSub: 'パーティーのキューに追加',
+    diPartyRemovedTitle: '{name} が削除',
+    diPartyClearedTitle: '{name} がキューをクリア',
+    diPartyClearedSub: 'パーティーのキューが更新されました',
+    diPartyGuestJoinedTitle: '{name} が参加',
+    diPartyGuestJoinedSub: 'パーティーに参加しました',
+    diPartyGuestLeftTitle: '{name} が退出',
+    diPartyGuestLeftSub: 'パーティーから退出しました',
+    diPartyIncomingReqTitle: '{name} が参加リクエスト',
+    diPartyIncomingReqSub: 'アプリを開いて承認',
+    diPartyJoinedHostTitle: '{name} と一緒に再生中',
+    diPartyJoinedHostSub: '一緒に聴くに接続しました',
+    diPartyReqRejectedSub: 'リクエストが拒否されました',
+    diPartyKickedTitle: 'パーティーから退出させられました',
+    diPartyKickedSub: 'ホストに退出させられました',
+    diPartyYouKickedTitle: '{name} を退出させました',
+    diPartyYouKickedSub: 'パーティーから退出させました',
+    diPartyPeerKickedTitle: '{name} がキックされました',
+    diPartyPeerKickedSub: 'ホストにより退出',
+    diPartyHostLeftTitle: 'パーティーが終了',
+    diPartyHostLeftSub: 'ホストが退出しました',
+    diTourSkip: 'スキップ',
+    diTourPrev: '戻る',
+    diTourNext: '次へ',
+    diTourDone: '完了',
+    diTourStep1Title: '再生操作＆ライブツールチップ',
+    diTourStep1Desc: 'シークバーで時間(m:ss)、音量で%を表示。上部アイコンからいいね・キュー・プレイリスト・検索・アプリ移動ができます。',
+    diTourStep2Title: 'スポットライト検索 (Ctrl+Shift+Space)',
+    diTourStep2Desc: '曲とアーティスト（横スライド）を検索。マウス4/5で戻る/進むができ、4秒間操作がないと自動で閉じます。',
+    diTourStep3Title: 'インタラクティブキュー＆リクエスト者',
+    diTourStep3Desc: 'グリップでドラッグ並び替え、インラインいいね、右上の「+」、2タップクリア、Listen Alongのリクエスト者アバターを表示。',
+    diTourStep4Title: 'レコード風プレイリスト棚',
+    diTourStep4Desc: 'ホイールで横スクロール、ジャケットにホバーするとレコードが飛び出し、曲クリックで単曲再生できます。',
+    diTourStep5Title: '自動収納＆設定でオン/オフ',
+    diTourStep5Desc: 'デフォルトで画面上端に収納され、ホバーで再表示。動作モード変更やオフ設定は設定画面からいつでも可能です。',
   },
 
   ko: {
@@ -3974,6 +4442,7 @@ const translations: Record<Language, TranslationKeys> = {
     trendingLocal: '트렌딩:',
     toastHistoryCleared: '기록이 삭제되었습니다.',
     toastPlaylistDeleted: '플레이리스트가 삭제되었습니다.',
+    toastQueueCleared: '대기열을 비웠습니다.',
     toastPlaylistCreated: '이(가) 생성되었습니다!',
     toastImportSuccess: '을(를) 성공적으로 가져왔습니다!',
     toastAddedToPlaylist: '{playlist}에 곡을 추가했습니다!',
@@ -4152,7 +4621,7 @@ const translations: Record<Language, TranslationKeys> = {
     focusRecap: '집중 요약',
     focusSongsPlayed: '곡 재생',
     focusTotalTime: '총 집중 시간',
-    focusSessionComplete: '집중 세션 완료! 🎉',
+    focusSessionComplete: '집중 세션 완료!',
     focusSetup25: '25분',
     focusSetup45: '45분',
     focusSetup60: '60분',
@@ -4432,6 +4901,122 @@ const translations: Record<Language, TranslationKeys> = {
     qaConfirmReject: '거절 확인',
     verifiedLyrics: '인증된 가사',
     wordSyncedBy: '단어 싱크 가사:',
+    adminSessionExpired: '로그인 세션이 만료되었습니다 — 로그아웃 후 Discord로 다시 로그인해 주세요',
+    adminAccessDenied: '접근이 거부되었습니다: 이 계정은 관리자가 아닙니다',
+    adminOverviewLoadFailed: '관리자 개요 데이터를 불러오지 못했습니다 ({status})',
+    adminUserDetailLoadFailed: '사용자 세부 정보를 가져오지 못했습니다',
+    wleCloseQaPreviewTooltip: '이 곡의 가사를 게시하기 전에 QA 미리보기를 닫으세요',
+    activityTab: '활동',
+    activityTitle: '플레이리스트 활동',
+    activityEmpty: '아직 기록된 활동이 없습니다.',
+    activityAddedSong: '추가:',
+    activityRemovedSong: '삭제:',
+    activityJoinedCollab: '님이 공동 편집자로 참여했습니다',
+    activityRestore: '복원',
+    activityRestoredToast: '곡이 플레이리스트에 복원되었습니다!',
+    activityJustNow: '방금 전',
+    dynamicIslandLabel: 'DonPollo Island (Dynamic Island)',
+    dynamicIslandDesc: '빠른 제어, 대기열, 플레이리스트 및 빠른 검색을 위한 상단 플로팅 캡슐 (Ctrl+Shift+Space).',
+    dynamicIslandModeLabel: '아일랜드 동작',
+    dynamicIslandModeDesc: '항상 표시할지, 유휴 상태일 때 화면 상단으로 자동 숨길지 선택하세요.',
+    dynamicIslandModeAlways: '항상 표시',
+    dynamicIslandModeAutoHide: '상단으로 자동 숨김 (Auto-Hide)',
+    dynamicIslandModeHidePaused: '일시정지 / 대기 시 숨김',
+    dynamicIslandTourBtn: '투어 보기',
+    diNowPlaying: '재생 중',
+    diNoSongPlaying: '재생 중인 곡 없음',
+    diOpenSearchToPlay: '검색을 열어 재생',
+    diPartyGuest: '파티 게스트',
+    diBy: '-',
+    diSearch: '검색',
+    diAddToQueue: '대기열에 추가',
+    diTypeSongOrArtist: '곡 또는 아티스트 입력...',
+    diFindSongToQueue: '대기열에 넣을 곡 검색...',
+    diPartyGuestPlaceholder: '리스닝 파티 (게스트 모드)',
+    diArtists: '아티스트',
+    diSongs: '곡',
+    diArtistBadge: '아티스트',
+    diSeeAllSongs: '모든 곡 보기',
+    diSearching: '검색 중...',
+    diNoMatches: '결과 없음',
+    diLoadingTracks: '곡 불러오는 중...',
+    diNoSongsFound: '곡을 찾을 수 없음',
+    diNoMatchingTracks: '일치하는 곡 없음',
+    diPopular: '인기',
+    diLatest: '최신',
+    diSearchInArtist: '내 검색:',
+    diOpenArtistInApp: '앱에서 아티스트 열기',
+    diQueue: '대기열',
+    diQueueEmpty: '대기열이 비어 있습니다',
+    diTrackSingular: '곡',
+    diTrackPlural: '곡',
+    diClear: '비우기',
+    diConfirm: '확인?',
+    diAuto: '자동',
+    diDragToReorder: '드래그하여 순서 변경',
+    diAddSongToQueue: '대기열에 곡 추가',
+    diRemoveFromQueue: '대기열에서 삭제',
+    diPlaylists: '플레이리스트',
+    diNoPlaylistsYet: '플레이리스트가 없습니다',
+    diFilterTracks: '플레이리스트 내 검색...',
+    diPlaylistEmpty: '플레이리스트가 비어 있습니다',
+    diOpenInApp: '앱에서 열기',
+    diShufflePlay: '셔플 재생',
+    diPlayAll: '모두 재생',
+    diFilterSongs: '곡 필터',
+    diMoveToPlayNext: '다음 곡으로 이동',
+    diPlayNext: '다음 곡 재생',
+    diRepeatOneMore: '1회 더 반복',
+    diGoToArtist: '아티스트 보기',
+    diLike: '좋아요',
+    diUnlike: '좋아요 취소',
+    diMoreOptions: '더 보기',
+    diBack: '뒤로',
+    diForward: '앞으로',
+    diClose: '닫기',
+    diClearSearch: '검색 지우기',
+    diMute: '음소거',
+    diShuffle: '셔플',
+    diLoop: '반복',
+    diOpenApp: 'Don Pollo Music 열기',
+    diQuickSearch: '빠른 검색 (Ctrl+Shift+Space)',
+    diPartyJustAdded: '{name}님이 추가했어요',
+    diPartyBulkAddedTitle: '{name}님이 {count}곡을 추가했어요',
+    diPartyBulkAddedSub: '파티 대기열에 추가되었어요',
+    diPartyRemovedTitle: '{name}님이 삭제했어요',
+    diPartyClearedTitle: '{name}님이 대기열을 비웠어요',
+    diPartyClearedSub: '파티 대기열이 업데이트되었어요',
+    diPartyGuestJoinedTitle: '{name}님 참여',
+    diPartyGuestJoinedSub: '함께 듣기에 참여했어요',
+    diPartyGuestLeftTitle: '{name}님 퇴장',
+    diPartyGuestLeftSub: '함께 듣기에서 나갔어요',
+    diPartyIncomingReqTitle: '{name}님의 참여 요청',
+    diPartyIncomingReqSub: '앱을 열어 수락하세요',
+    diPartyJoinedHostTitle: '{name}님과 함께 듣는 중',
+    diPartyJoinedHostSub: '함께 듣기에 연결되었어요',
+    diPartyReqRejectedSub: '요청이 거절되었어요',
+    diPartyKickedTitle: '파티에서 제외되었어요',
+    diPartyKickedSub: '호스트가 내보냈어요',
+    diPartyYouKickedTitle: '{name}님을 내보냈어요',
+    diPartyYouKickedSub: '파티에서 제외했어요',
+    diPartyPeerKickedTitle: '{name}님이 강퇴되었어요',
+    diPartyPeerKickedSub: '호스트에 의해',
+    diPartyHostLeftTitle: '파티가 종료되었어요',
+    diPartyHostLeftSub: '호스트가 파티를 나갔어요',
+    diTourSkip: '건너뛰기',
+    diTourPrev: '이전',
+    diTourNext: '다음',
+    diTourDone: '완료',
+    diTourStep1Title: '재생 제어 & 실시간 툴팁',
+    diTourStep1Desc: '진행 바는 m:ss, 볼륨은 %로 표시됩니다. 상단 아이콘으로 좋아요·대기열·플레이리스트·검색·앱 열기가 가능합니다.',
+    diTourStep2Title: '스포트라이트 검색 (Ctrl+Shift+Space)',
+    diTourStep2Desc: '곡과 아티스트(가로 슬라이드)를 검색하세요. 마우스 4/5로 뒤로/앞으로 이동하며 4초 유휴 시 자동 숨김됩니다.',
+    diTourStep3Title: '인터랙티브 대기열 & 요청자 아바타',
+    diTourStep3Desc: '그립으로 순서 변경, 인라인 좋아요, 우측 상단 "+", 2번 탭 비우기, Listen Along 요청자 아바타를 지원합니다.',
+    diTourStep4Title: '바이닐 플레이리스트 보관함',
+    diTourStep4Desc: '마우스 휠로 가로 스크롤하고 커버에 호버하면 레코드판이 나오며, 곡을 눌러 개별 재생할 수 있습니다.',
+    diTourStep5Title: '자동 숨김 & 설정에서 켜기/끄기',
+    diTourStep5Desc: '기본적으로 상단에 깔끔히 숨겨지며 호버하면 나타납니다. 모드 변경이나 비활성화는 설정에서 언제든 할 수 있습니다.',
   }
 };
 

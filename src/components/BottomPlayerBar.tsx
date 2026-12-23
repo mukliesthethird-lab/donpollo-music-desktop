@@ -21,7 +21,7 @@ import { pulseMotionClass, pulseMotionTarget } from '../utils/actionMotion';
 interface BottomPlayerBarProps {
   currentSong: any;
   isPlaying: boolean;
-  isLiked: (id?: string) => boolean;
+  isLiked: (songOrId?: any) => boolean;
   toggleLike: (song: any) => void;
   isShuffled: boolean;
   toggleShuffle: () => void;
@@ -204,19 +204,19 @@ export const BottomPlayerBar: React.FC<BottomPlayerBarProps> = ({
               </span>
             </div>
             <button
-              className={`chat-btn dp-heart-btn ${isLiked(currentSong.id) ? 'liked' : ''}`}
-              style={{ color: isLiked(currentSong.id) ? 'var(--accent-primary)' : 'var(--text-secondary)', marginLeft: '12px' }}
+              className={`chat-btn dp-heart-btn ${isLiked(currentSong) ? 'liked' : ''}`}
+              style={{ color: isLiked(currentSong) ? 'var(--accent-primary)' : 'var(--text-secondary)', marginLeft: '12px' }}
               onClick={(e) => {
-                const wasLiked = isLiked(currentSong.id);
+                const wasLiked = isLiked(currentSong);
                 pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
                 if (!wasLiked) {
                   pulseMotionTarget('liked-songs');
                 }
                 toggleLike(currentSong);
               }}
-              title={isLiked(currentSong.id) ? t('btnUnlike') : t('btnLike')}
+              title={isLiked(currentSong) ? t('btnUnlike') : t('btnLike')}
             >
-              <Heart size={16} fill={isLiked(currentSong.id) ? 'currentColor' : 'none'} />
+              <Heart size={16} fill={isLiked(currentSong) ? 'currentColor' : 'none'} />
             </button>
           </>
         ) : (

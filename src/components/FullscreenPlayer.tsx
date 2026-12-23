@@ -27,7 +27,7 @@ interface FullscreenPlayerProps {
   widgetLyricsRef: React.RefObject<HTMLDivElement | null>;
   handleUserScroll: () => void;
   jumpToLyric: (time: number) => void;
-  isLiked: (id?: string) => boolean;
+  isLiked: (songOrId?: any) => boolean;
   toggleLike: (song: any) => void;
   toggleShuffle: () => void;
   togglePlay: () => void;
@@ -37,6 +37,8 @@ interface FullscreenPlayerProps {
   handleSeek: (e: React.MouseEvent<HTMLDivElement>) => void;
   formatTime: (sec: number) => string;
   openArtistPage?: (artist: string, podcastId?: string, feedUrl?: string) => void;
+  isGuest?: boolean;
+  activePartyId?: string | null;
   theme?: string;
   disableAnimations?: boolean;
   reducedGpu?: boolean;
@@ -74,6 +76,8 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
   handleSeek,
   formatTime,
   openArtistPage,
+  isGuest = false,
+  activePartyId = null,
   theme,
   disableAnimations,
   reducedGpu,
@@ -158,6 +162,7 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
   };
 
   const isXmas = theme === 'xmas';
+  const isPartyLocked = Boolean(isGuest && activePartyId);
 
   return (
     <div className={`fullscreen-player ${isClosing ? 'is-closing' : ''} ${isXmas ? 'fs-theme-xmas' : ''}`}>
@@ -228,12 +233,12 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                     className="fs-giant-heart dp-heart-btn"
                     onClick={(e) => {
                       if (!currentSong) return;
-                      const wasLiked = isLiked(currentSong.id);
+                      const wasLiked = isLiked(currentSong);
                       pulseMotionClass(e.currentTarget, wasLiked ? 'dp-heart-unlike' : 'dp-heart-like', 400);
                       toggleLike(currentSong);
                     }}
                   >
-                    <svg width="120" height="120" viewBox="0 0 24 24" fill={currentSong && isLiked(currentSong.id) ? '#ff6b9d' : 'none'} stroke={currentSong && isLiked(currentSong.id) ? '#ff6b9d' : 'currentColor'} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="120" height="120" viewBox="0 0 24 24" fill={currentSong && isLiked(currentSong) ? '#ff6b9d' : 'none'} stroke={currentSong && isLiked(currentSong) ? '#ff6b9d' : 'currentColor'} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
                     </svg>
                   </div>
@@ -243,29 +248,42 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                   <div className="fs-overlay-controls">
                     <button
                       className={`dp-deck-toggle ${isShuffled ? 'is-on' : ''}`}
+                      disabled={isPartyLocked}
                       onClick={(e) => {
+                        if (isPartyLocked) return;
                         pulseMotionClass(e.currentTarget, 'dp-shuffle-weave', 360);
                         toggleShuffle();
                       }}
-                      style={{ color: isShuffled ? 'var(--accent-primary)' : 'white' }}
+                      style={{ color: isShuffled ? 'var(--accent-primary)' : 'white', opacity: isPartyLocked ? 0.35 : 1, cursor: isPartyLocked ? 'not-allowed' : 'pointer' }}
                     >
                       <Shuffle size={20} />
                     </button>
                     <button
+                      disabled={isPartyLocked}
+                      style={{ opacity: isPartyLocked ? 0.35 : 1, cursor: isPartyLocked ? 'not-allowed' : 'pointer' }}
                       onClick={(e) => {
+                        if (isPartyLocked) return;
                         pulseMotionClass(e.currentTarget, 'dp-nudge-prev', 280);
                         handlePrev();
                       }}
                     >
                       <SkipBack size={24} fill="currentColor" />
                     </button>
-                    <button className="fs-overlay-play" onClick={togglePlay}>
+                    <button
+                      className="fs-overlay-play"
+                      disabled={isPartyLocked}
+                      style={{ opacity: isPartyLocked ? 0.45 : 1, cursor: isPartyLocked ? 'not-allowed' : 'pointer' }}
+                      onClick={() => { if (!isPartyLocked) togglePlay(); }}
+                    >
                       <span key={isPlaying ? 'pause' : 'play'} className="dp-play-icon-morph">
                         {isPlaying ? <Pause size={28} fill="black" /> : <Play size={28} fill="black" style={{ marginLeft: '5px' }} />}
                       </span>
                     </button>
                     <button
+                      disabled={isPartyLocked}
+                      style={{ opacity: isPartyLocked ? 0.35 : 1, cursor: isPartyLocked ? 'not-allowed' : 'pointer' }}
                       onClick={(e) => {
+                        if (isPartyLocked) return;
                         pulseMotionClass(e.currentTarget, 'dp-nudge-next', 280);
                         handleNext();
                       }}
@@ -274,11 +292,13 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
                     </button>
                     <button
                       className={`dp-deck-toggle ${loopMode !== 'off' ? 'is-on' : ''}`}
+                      disabled={isPartyLocked}
                       onClick={(e) => {
+                        if (isPartyLocked) return;
                         pulseMotionClass(e.currentTarget, loopMode === 'all' ? 'dp-loop-one-snap' : 'dp-loop-ratchet', 340);
                         toggleLoopMode();
                       }}
-                      style={{ color: loopMode !== 'off' ? 'var(--accent-primary)' : 'white' }}
+                      style={{ color: loopMode !== 'off' ? 'var(--accent-primary)' : 'white', opacity: isPartyLocked ? 0.35 : 1, cursor: isPartyLocked ? 'not-allowed' : 'pointer' }}
                       title={loopMode === 'all' ? t('loopPlaylist') : loopMode === 'one' ? t('loopOne') : t('loopOff')}
                     >
                       {loopMode === 'one' ? <Repeat1 size={20} /> : <Repeat size={20} />}
@@ -287,7 +307,11 @@ export const FullscreenPlayer: React.FC<FullscreenPlayerProps> = ({
 
                   <div className="fs-overlay-progress">
                     <span>{formatTime(progress)}</span>
-                    <div className="fs-overlay-progress-bar" onClick={handleSeek}>
+                    <div
+                      className="fs-overlay-progress-bar"
+                      style={{ cursor: isPartyLocked ? 'default' : 'pointer' }}
+                      onClick={(e) => { if (!isPartyLocked) handleSeek(e); }}
+                    >
                       <div className="fs-overlay-progress-fill" style={{ width: `${duration ? (progress / duration) * 100 : 0}%` }}></div>
                     </div>
                     <span>{formatTime(duration)}</span>

@@ -48,6 +48,7 @@ interface WordLyricsEditorModalProps {
   onQaCountChange?: (newCount: number) => void;
   onPublished: (lines: EditableLyricLine[]) => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'music') => void;
+  t?: (key: any) => string;
 }
 
 const formatStudioTime = (sec: number) => {
@@ -73,6 +74,7 @@ export const WordLyricsEditorModal: React.FC<WordLyricsEditorModalProps> = ({
   onQaCountChange,
   onPublished,
   showToast,
+  t,
 }) => {
   const studioAudioRef = useRef<HTMLAudioElement | null>(null);
   const [mode, setMode] = useState<'sync' | 'preview' | 'text' | 'mine' | 'qa'>('sync');
@@ -173,16 +175,16 @@ export const WordLyricsEditorModal: React.FC<WordLyricsEditorModalProps> = ({
     setMode(initialLines.length > 0 ? 'sync' : 'text');
   }, [isOpen, currentSong?.id]);
 
-  // Auto-save draft only when user actually modified lines
+  // Auto-save draft only when user actually modified lines (never overwrite currentSong's draft while previewing QA)
   useEffect(() => {
-    if (!isOpen || !currentSong || lines.length === 0) return;
+    if (!isOpen || !currentSong || qaPreviewSong || lines.length === 0) return;
     const serialized = JSON.stringify(lines);
     if (serialized === initialSnapshotRef.current) return;
     const songDraftKey = `donpollo_wle_draft_${(currentSong.title || '').toLowerCase()}::${(currentSong.artist || '').toLowerCase()}`;
     try {
       localStorage.setItem(songDraftKey, serialized);
     } catch {}
-  }, [isOpen, lines, currentSong?.title, currentSong?.artist]);
+  }, [isOpen, lines, qaPreviewSong, currentSong?.title, currentSong?.artist]);
 
   // Setup dedicated Studio <audio> source, volume & speed
   useEffect(() => {
@@ -207,9 +209,19 @@ export const WordLyricsEditorModal: React.FC<WordLyricsEditorModalProps> = ({
     if (studioAudioRef.current) studioAudioRef.current.playbackRate = speed;
   }, [speed]);
 
-  // 60fps loop for Studio timeline + Line-Loop feature
+  // Keep refs fresh so the 60fps loop doesn't tear down/restart on every lyric edit
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+  const cursorLineRef = useRef(cursorLine);
+  cursorLineRef.current = cursorLine;
+  const loopLineRef = useRef(loopLine);
+  loopLineRef.current = loopLine;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+
+  // Run 60fps Studio timeline loop ONLY while audio is actually playing (zero idle CPU burn)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !studioPlaying) return;
     let raf = 0;
     const tick = () => {
       const audio = studioAudioRef.current;
@@ -220,9 +232,11 @@ export const WordLyricsEditorModal: React.FC<WordLyricsEditorModalProps> = ({
           setStudioDuration(audio.duration);
         }
         // Optional Line Loop for precision timing
-        if (loopLine && mode === 'sync' && lines[cursorLine]) {
-          const lineStart = Math.max(0, (lines[cursorLine].time || 0) - 0.5);
-          const nextStart = lines[cursorLine + 1]?.time ?? (lineStart + 5);
+        const curLines = linesRef.current;
+        const cIdx = cursorLineRef.current;
+        if (loopLineRef.current && modeRef.current === 'sync' && curLines[cIdx]) {
+          const lineStart = Math.max(0, (curLines[cIdx].time || 0) - 0.5);
+          const nextStart = curLines[cIdx + 1]?.time ?? (lineStart + 5);
           if (t >= nextStart + 0.4) {
             audio.currentTime = lineStart;
           }
@@ -232,7 +246,7 @@ export const WordLyricsEditorModal: React.FC<WordLyricsEditorModalProps> = ({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [isOpen, loopLine, mode, cursorLine, lines]);
+  }, [isOpen, studioPlaying]);
 
   const toggleStudioPlay = () => {
     const audio = studioAudioRef.current;
@@ -424,7 +438,7 @@ export const WordLyricsEditorModal: React.FC<WordLyricsEditorModalProps> = ({
   }, [previewLines, studioTime]);
 
   const handlePublish = async () => {
-    if (!currentSong) return;
+    if (!currentSong || qaPreviewSong) return;
     const finalLines = injectInstrumentalCues(
       lines.map((l, idx) => {
         const words = (l.words || []).map((w, wIdx, arr) => {
@@ -606,7 +620,14 @@ export const WordLyricsEditorModal: React.FC<WordLyricsEditorModalProps> = ({
     if (!isQaAdmin || !contributorId) return;
     setQaLoading(true);
     try {
-      const res = await fetch(`${apiBaseUrl}/api/lyrics/qa/pending?admin_id=${encodeURIComponent(contributorId)}`);
+      const authHeaders: Record<string, string> = {};
+      try {
+        const tok = localStorage.getItem('donpollo_session_token');
+        if (tok) authHeaders.Authorization = `Bearer ${tok}`;
+      } catch {}
+      const res = await fetch(`${apiBaseUrl}/api/lyrics/qa/pending?admin_id=${encodeURIComponent(contributorId)}`, {
+        headers: authHeaders,
+      });
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data?.submissions) ? data.submissions : [];
@@ -629,9 +650,14 @@ export const WordLyricsEditorModal: React.FC<WordLyricsEditorModalProps> = ({
   const handleQaReview = async (submissionId: number, action: 'approve' | 'reject') => {
     if (!contributorId) return;
     try {
+      const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      try {
+        const tok = localStorage.getItem('donpollo_session_token');
+        if (tok) authHeaders.Authorization = `Bearer ${tok}`;
+      } catch {}
       const res = await fetch(`${apiBaseUrl}/api/lyrics/qa/review`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           admin_id: contributorId,
           submission_id: submissionId,
@@ -1410,19 +1436,20 @@ export const WordLyricsEditorModal: React.FC<WordLyricsEditorModalProps> = ({
           </button>
           <button
             onClick={handlePublish}
-            disabled={isPublishing || lines.length === 0}
+            disabled={isPublishing || lines.length === 0 || Boolean(qaPreviewSong)}
+            title={qaPreviewSong ? (t?.('wleCloseQaPreviewTooltip') || 'Tutup preview QA sebelum mempublish lirik lagu ini') : undefined}
             style={{
               background: '#10B981',
               border: 'none',
               color: '#fff',
               borderRadius: '10px',
               padding: '9px 18px',
-              cursor: 'pointer',
+              cursor: qaPreviewSong ? 'not-allowed' : 'pointer',
               fontWeight: 700,
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              opacity: isPublishing || lines.length === 0 ? 0.6 : 1,
+              opacity: isPublishing || lines.length === 0 || Boolean(qaPreviewSong) ? 0.5 : 1,
             }}
           >
             <UploadCloud size={16} /> {isPublishing ? 'Mengirim...' : isQaAdmin ? 'Publish (Auto-ACC)' : 'Kirim ke QA'}

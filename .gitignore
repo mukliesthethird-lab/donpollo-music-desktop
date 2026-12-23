@@ -37,6 +37,8 @@ win-unpacked
 
 # api.py
 api.py
+__pycache__/
+*.pyc
 
 # Local feature docs
 FEATURES.md

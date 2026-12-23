@@ -126,7 +126,7 @@ export const DownloadsPage: React.FC<DownloadsPageProps> = ({
               <Database size={18} />
               <h3 style={{ fontSize: '13px', fontWeight: '600', margin: 0 }}>{t('storage')}</h3>
             </div>
-            <div style={{ fontSize: '34px', fontWeight: '800', fontVariantNumeric: 'tabular-nums' }}>{(cacheSize / (1024 * 1024)).toFixed(1)} <span style={{ fontSize: '15px', color: 'var(--text-secondary)', fontWeight: '600' }}>MB</span></div>
+            <div style={{ fontSize: '34px', fontWeight: '800', fontVariantNumeric: 'tabular-nums' }}>{((Number(cacheSize) || 0) / (1024 * 1024)).toFixed(1)} <span style={{ fontSize: '15px', color: 'var(--text-secondary)', fontWeight: '600' }}>MB</span></div>
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{t('totalStorageUsed')}</div>
           </div>
 
@@ -379,10 +379,13 @@ export const DownloadsPage: React.FC<DownloadsPageProps> = ({
                             className="btn-icon delete-btn"
                             onClick={(e) => {
                               e.stopPropagation();
+                              if (!song.id) return;
                               if ((window as any).electronAPI) {
-                                (window as any).electronAPI.deleteDownloadedSong(song.id).then(() => {
-                                  setDownloadedSongs(prev => prev.filter(s => s.id !== song.id));
-                                });
+                                (window as any).electronAPI.deleteDownloadedSong(song.id)
+                                  .then(() => {
+                                    setDownloadedSongs(prev => prev.filter(s => s.id !== song.id));
+                                  })
+                                  .catch(() => {});
                               }
                             }}
                             style={{ color: song.isCorrupt ? '#f87171' : 'var(--text-secondary)' }}

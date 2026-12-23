@@ -9,6 +9,8 @@ interface FeatureTourCardProps {
   stepIndex: number;
   onStepChange: (nextIdx: number) => void;
   onClose: () => void;
+  onNavigate?: (page: string) => void;
+  onAfterStep?: (stepId: string) => boolean | void;
   language: Language;
   t: (key: any) => string;
 }
@@ -26,12 +28,14 @@ export const FeatureTourCard: React.FC<FeatureTourCardProps> = ({
   stepIndex,
   onStepChange,
   onClose,
+  onNavigate,
+  onAfterStep,
   language,
   t,
 }) => {
   const allTips = FEATURE_TIPS[language] || FEATURE_TIPS.en;
   const tips = mode === 'update' ? allTips.filter((tip) => tip.isNewInUpdate) : allTips;
-  const safeIdx = Math.max(0, Math.min(stepIndex, tips.length - 1));
+  const safeIdx = tips.length > 0 ? Math.max(0, Math.min(stepIndex, tips.length - 1)) : 0;
   const currentTip = tips[safeIdx];
   const isFirst = safeIdx === 0;
   const isLast = safeIdx === tips.length - 1;
@@ -48,7 +52,7 @@ export const FeatureTourCard: React.FC<FeatureTourCardProps> = ({
       setTargetRect(null);
       return;
     }
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
     const rect = el.getBoundingClientRect();
     const pad = 6;
     setTargetRect({
@@ -60,8 +64,16 @@ export const FeatureTourCard: React.FC<FeatureTourCardProps> = ({
   };
 
   useLayoutEffect(() => {
+    if (!isOpen || !currentTip) return;
+    if (currentTip.navigateTo && onNavigate) {
+      onNavigate(currentTip.navigateTo);
+    }
     measureTarget();
-  }, [isOpen, safeIdx, currentTip?.selector]);
+    const timers = [80, 220, 420, 700].map((delay) => window.setTimeout(measureTarget, delay));
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [isOpen, safeIdx, currentTip?.selector, currentTip?.navigateTo]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,7 +82,7 @@ export const FeatureTourCard: React.FC<FeatureTourCardProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, [isOpen, safeIdx, currentTip?.selector]);
 
-  if (!isOpen) return null;
+  if (!isOpen || tips.length === 0 || !currentTip) return null;
 
   // Smart-position the popover near the spotlight without ever clipping off-screen
   const cardWidth = 340;
@@ -187,6 +199,7 @@ export const FeatureTourCard: React.FC<FeatureTourCardProps> = ({
               className="dp-feature-tip-btn is-primary"
               onClick={() => {
                 if (isLast) onClose();
+                else if (onAfterStep?.(currentTip.id)) onClose();
                 else onStepChange(safeIdx + 1);
               }}
             >

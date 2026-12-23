@@ -26,7 +26,7 @@ export function setupUpdater() {
   // ================================
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.allowPrerelease = true;
+  autoUpdater.allowPrerelease = false;
 
   // 🔥 IMPORTANT: force GitHub feed (avoid silent mismatch)
   autoUpdater.setFeedURL({
@@ -95,7 +95,17 @@ export function setupUpdater() {
     try {
       const result = await autoUpdater.checkForUpdates();
       if (!result) return false;
-      const isNewVersion = result.updateInfo.version !== app.getVersion();
+      const toNums = (v: string) => v.replace(/^v/i, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+      const remote = toNums(result.updateInfo.version);
+      const local = toNums(app.getVersion());
+      const len = Math.max(remote.length, local.length);
+      let isNewVersion = false;
+      for (let i = 0; i < len; i++) {
+        const r = remote[i] ?? 0;
+        const l = local[i] ?? 0;
+        if (r > l) { isNewVersion = true; break; }
+        if (r < l) break;
+      }
       return isNewVersion;
     } catch (err: any) {
       const msg = err?.message || String(err);
@@ -109,7 +119,13 @@ export function setupUpdater() {
 
   ipcMain.on("download-update", () => {
     console.log("⬇️ Manual download triggered");
-    autoUpdater.downloadUpdate();
+    autoUpdater.downloadUpdate().catch((err) => {
+      console.error("❌ downloadUpdate failed:", err);
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send("update-error", err?.message || String(err));
+      }
+    });
   });
 
   ipcMain.on("install-update", () => {

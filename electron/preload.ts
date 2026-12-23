@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('electronAPI', {
   discordLogin: (authUrl: string) => ipcRenderer.invoke('discord-login', authUrl),
+  setSessionToken: (token: string | null) => ipcRenderer.invoke('set-session-token', token),
+  exchangeSessionToken: (accessToken: string) => ipcRenderer.invoke('exchange-session-token', accessToken),
   enterMiniPlayer: () => ipcRenderer.send('enter-mini-player'),
   exitMiniPlayer: () => ipcRenderer.send('exit-mini-player'),
   toggleLyricsOverlay: () => ipcRenderer.send('toggle-lyrics-overlay'),
@@ -23,6 +25,38 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('lyrics-overlay-lock-state', wrapped);
     return () => ipcRenderer.off('lyrics-overlay-lock-state', wrapped);
   },
+  toggleDynamicIsland: () => ipcRenderer.send('toggle-dynamic-island'),
+  setDynamicIslandEnabled: (enabled: boolean) => ipcRenderer.send('set-dynamic-island-enabled', enabled),
+  syncDynamicIsland: (payload: any) => ipcRenderer.send('dynamic-island-sync', payload),
+  requestDynamicIslandSync: () => ipcRenderer.send('dynamic-island-request-sync'),
+  setDynamicIslandInteractive: (interactive: boolean, focusWindow = false) =>
+    ipcRenderer.send('dynamic-island-set-interactive', interactive, focusWindow),
+  sendDynamicIslandAction: (payload: any) => ipcRenderer.send('dynamic-island-action', payload),
+  onDynamicIslandUpdate: (callback: (payload: any) => void) => {
+    const wrapped = (_event: any, payload: any) => callback(payload);
+    ipcRenderer.on('dynamic-island-update', wrapped);
+    return () => ipcRenderer.off('dynamic-island-update', wrapped);
+  },
+  onDynamicIslandSearchMode: (callback: () => void) => {
+    const wrapped = () => callback();
+    ipcRenderer.on('dynamic-island-search-mode', wrapped);
+    return () => ipcRenderer.off('dynamic-island-search-mode', wrapped);
+  },
+  onDynamicIslandState: (callback: (isOpen: boolean) => void) => {
+    const wrapped = (_event: any, isOpen: boolean) => callback(isOpen);
+    ipcRenderer.on('dynamic-island-state', wrapped);
+    return () => ipcRenderer.off('dynamic-island-state', wrapped);
+  },
+  onDynamicIslandAction: (callback: (payload: any) => void) => {
+    const wrapped = (_event: any, payload: any) => callback(payload);
+    ipcRenderer.on('dynamic-island-action', wrapped);
+    return () => ipcRenderer.off('dynamic-island-action', wrapped);
+  },
+  onDynamicIslandNav: (callback: (dir: 'back' | 'forward') => void) => {
+    const wrapped = (_event: any, dir: 'back' | 'forward') => callback(dir);
+    ipcRenderer.on('dynamic-island-nav', wrapped);
+    return () => ipcRenderer.off('dynamic-island-nav', wrapped);
+  },
   setMinimizeToMiniPlayer: (_enabled: boolean) => { /* Deprecated */ },
   setCloseToTray: (enabled: boolean) => ipcRenderer.send('set-close-to-tray', enabled),
   onMiniPlayerMode: (callback: (event: any, mode: boolean) => void) => {
@@ -31,6 +65,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   getPlaylists: (discordId?: string) => ipcRenderer.invoke('get-playlists', discordId),
   savePlaylist: (playlist: any) => ipcRenderer.invoke('save-playlist', playlist),
+  getPlaylistActivity: (playlistId: string, limit?: number) => ipcRenderer.invoke('get-playlist-activity', playlistId, limit),
   deletePlaylist: (id: string) => ipcRenderer.invoke('delete-playlist', id),
   onUpdateAvailable: (callback: (event: any, info: any) => void) => {
     ipcRenderer.on('update-available', callback);

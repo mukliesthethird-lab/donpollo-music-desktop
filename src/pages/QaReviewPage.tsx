@@ -80,7 +80,7 @@ interface QaReviewPageProps {
   pauseMainPlayer: () => void;
   onQaCountChange: (count: number) => void;
   showToast: (msg: string, type?: 'playlist' | 'music' | 'error' | 'success' | 'user') => void;
-  t?: (key: any) => string;
+  t?: (key: any, params?: Record<string, string>) => string;
 }
 
 const formatTime = (sec: number) => {
@@ -170,6 +170,7 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [userDetailLoading, setUserDetailLoading] = useState(false);
   const [userDetail, setUserDetail] = useState<any>(null);
+  const userDetailReqSeqRef = useRef(0);
   const [userSubTab, setUserSubTab] = useState<'history' | 'playlists' | 'lyrics' | 'likes' | 'badges'>('history');
   const [expandedPlaylistId, setExpandedPlaylistId] = useState<string | null>(null);
 
@@ -216,6 +217,16 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
     return 'Manual (Diberikan Admin)';
   };
 
+  const getAdminAuthHeaders = (includeJson = false): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    if (includeJson) headers['Content-Type'] = 'application/json';
+    try {
+      const tok = localStorage.getItem('donpollo_session_token');
+      if (tok) headers.Authorization = `Bearer ${tok}`;
+    } catch {}
+    return headers;
+  };
+
   const fetchBadges = async () => {
     try {
       const ipcFn = (window as any).electronAPI?.adminGetBadges;
@@ -227,7 +238,9 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
         }
       }
       if (adminId) {
-        const res = await fetch(`${apiBaseUrl}/api/admin/badges?admin_id=${encodeURIComponent(adminId)}`);
+        const res = await fetch(`${apiBaseUrl}/api/admin/badges?admin_id=${encodeURIComponent(adminId)}`, {
+          headers: getAdminAuthHeaders(),
+        });
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data?.badges)) setBadges(data.badges);
@@ -258,7 +271,7 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
       } else if (adminId) {
         const httpRes = await fetch(`${apiBaseUrl}/api/admin/badges`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAdminAuthHeaders(true),
           body: JSON.stringify({ ...payload, admin_id: adminId }),
         });
         res = await httpRes.json().catch(() => ({}));
@@ -285,7 +298,10 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
     if (ipcFn) {
       res = await ipcFn(badgeId);
     } else if (adminId) {
-      const httpRes = await fetch(`${apiBaseUrl}/api/admin/badges/${encodeURIComponent(badgeId)}?admin_id=${encodeURIComponent(adminId)}`, { method: 'DELETE' });
+      const httpRes = await fetch(`${apiBaseUrl}/api/admin/badges/${encodeURIComponent(badgeId)}?admin_id=${encodeURIComponent(adminId)}`, {
+        method: 'DELETE',
+        headers: getAdminAuthHeaders(),
+      });
       res = await httpRes.json().catch(() => ({}));
     }
     if (res?.success) {
@@ -303,7 +319,7 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
     } else if (adminId) {
       const httpRes = await fetch(`${apiBaseUrl}/api/admin/user/${encodeURIComponent(targetDiscordId)}/badge`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders(true),
         body: JSON.stringify({ admin_id: adminId, badge_id: badgeId, grant }),
       });
       res = await httpRes.json().catch(() => ({}));
@@ -338,7 +354,9 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
         return;
       }
 
-      const res = await fetch(`${apiBaseUrl}/api/lyrics/qa/pending?admin_id=${encodeURIComponent(adminId)}`);
+      const res = await fetch(`${apiBaseUrl}/api/lyrics/qa/pending?admin_id=${encodeURIComponent(adminId)}`, {
+        headers: getAdminAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         const list: QaSubmission[] = Array.isArray(data?.submissions) ? data.submissions : [];
@@ -373,7 +391,9 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
         return;
       }
 
-      const res = await fetch(`${apiBaseUrl}/api/admin/overview?admin_id=${encodeURIComponent(adminId)}`);
+      const res = await fetch(`${apiBaseUrl}/api/admin/overview?admin_id=${encodeURIComponent(adminId)}`, {
+        headers: getAdminAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setSummary(data?.summary || null);
@@ -382,8 +402,13 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
         if (list.length > 0 && (!selectedUserId || !list.some((u) => u.discordId === selectedUserId))) {
           setSelectedUserId(list[0].discordId);
         }
+      } else if (res.status === 401) {
+        showToast(t?.('adminSessionExpired') || 'Sesi login kedaluwarsa — silakan logout & login Discord ulang', 'error');
+      } else if (res.status === 403) {
+        showToast(t?.('adminAccessDenied') || 'Akses ditolak: akun ini bukan Admin', 'error');
       } else {
-        showToast('Gagal memuat data Admin Overview', 'error');
+        const msg = (t?.('adminOverviewLoadFailed') || 'Gagal memuat data Admin Overview ({status})').replace('{status}', String(res.status));
+        showToast(msg, 'error');
       }
     } catch {
       showToast('Gagal terhubung ke server Admin', 'error');
@@ -394,27 +419,33 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
 
   const fetchUserDetail = async (targetId: string) => {
     if (!adminId || !targetId) return;
+    const reqSeq = ++userDetailReqSeqRef.current;
     setUserDetailLoading(true);
     try {
       const ipcDetail = await (window as any).electronAPI?.adminGetUser?.(targetId);
+      if (userDetailReqSeqRef.current !== reqSeq) return;
       if (ipcDetail) {
         setUserDetail(ipcDetail);
         setExpandedPlaylistId(null);
         return;
       }
 
-      const res = await fetch(`${apiBaseUrl}/api/admin/user/${encodeURIComponent(targetId)}?admin_id=${encodeURIComponent(adminId)}`);
+      const res = await fetch(`${apiBaseUrl}/api/admin/user/${encodeURIComponent(targetId)}?admin_id=${encodeURIComponent(adminId)}`, {
+        headers: getAdminAuthHeaders(),
+      });
+      if (userDetailReqSeqRef.current !== reqSeq) return;
       if (res.ok) {
         const data = await res.json();
+        if (userDetailReqSeqRef.current !== reqSeq) return;
         setUserDetail(data);
         setExpandedPlaylistId(null);
       } else {
         showToast('Gagal memuat detail user', 'error');
       }
     } catch {
-      showToast('Gagal mengambil detail user', 'error');
+      if (userDetailReqSeqRef.current === reqSeq) showToast(t?.('adminUserDetailLoadFailed') || 'Gagal mengambil detail user', 'error');
     } finally {
-      setUserDetailLoading(false);
+      if (userDetailReqSeqRef.current === reqSeq) setUserDetailLoading(false);
     }
   };
 
@@ -493,7 +524,7 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
       } else {
         const res = await fetch(`${apiBaseUrl}/api/lyrics/qa/review`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
           body: JSON.stringify({
             admin_id: adminId,
             submission_id: submissionId,
@@ -507,12 +538,14 @@ export const QaReviewPage: React.FC<QaReviewPageProps> = ({
         if (selectedId === submissionId && audioRef.current) {
           audioRef.current.pause();
         }
-        const nextList = submissions.filter((s) => s.id !== submissionId);
-        setSubmissions(nextList);
-        onQaCountChange(nextList.length);
-        if (selectedId === submissionId) {
-          setSelectedId(nextList[0]?.id ?? null);
-        }
+        setSubmissions((prev) => {
+          const nextList = prev.filter((s) => s.id !== submissionId);
+          onQaCountChange(nextList.length);
+          if (selectedId === submissionId) {
+            setSelectedId(nextList[0]?.id ?? null);
+          }
+          return nextList;
+        });
         showToast(
           action === 'approve'
             ? 'Lirik di-ACC dan dipublikasikan ke komunitas!'

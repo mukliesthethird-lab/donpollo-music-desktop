@@ -19,7 +19,7 @@ interface PartyMessage {
   senderId: string;
   senderName: string;
   senderAvatar?: string | null;
-  type: 'chat' | 'reaction' | 'vote_skip' | 'track_log' | 'system';
+  type: 'chat' | 'reaction' | 'vote_skip' | 'track_log' | 'system' | 'party_event';
   content: string;
   createdAt: number;
 }
@@ -51,6 +51,7 @@ interface PartyChatOverlayProps {
   syncStatus?: 'synced' | 'syncing';
   onVoteSkipReached?: () => void;
   onManualResync?: () => void;
+  onPartyEvent?: (event: { event: string; userId?: string; name?: string; avatar?: string; senderId?: string }) => void;
   isLiked?: (songOrId?: any) => boolean;
   onToggleLike?: (song: any) => void;
   onAddToPlaylist?: (song: any) => void;
@@ -68,6 +69,7 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
   syncStatus = 'synced',
   onVoteSkipReached,
   onManualResync,
+  onPartyEvent,
   isLiked,
   onToggleLike,
   onAddToPlaylist,
@@ -85,6 +87,9 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
 
   const lastIdRef = useRef<number>(0);
   const sentReactionIdsRef = useRef<Set<number>>(new Set());
+  const sentPartyEventIdsRef = useRef<Set<number>>(new Set());
+  const onPartyEventRef = useRef(onPartyEvent);
+  onPartyEventRef.current = onPartyEvent;
   const skippedSongIdRef = useRef<string | null>(null);
   const loggedSongIdRef = useRef<string | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
@@ -111,6 +116,7 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
     skippedSongIdRef.current = null;
     loggedSongIdRef.current = null;
     sentReactionIdsRef.current.clear();
+    sentPartyEventIdsRef.current.clear();
   }, [partyId]);
 
   const sendMessage = async (type: PartyMessage['type'], content: string) => {
@@ -128,12 +134,15 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
         content: content.trim(),
       });
       if (msg) {
-        if (msg.id > lastIdRef.current) lastIdRef.current = msg.id;
+        // Do NOT advance lastIdRef here — doing so can skip messages sent by other users
+        // with an id < msg.id before our next poll finishes. Deduplication handles our own echo.
         if (type === 'chat' || type === 'system') {
           setMessages(prev => (prev.some(m => m.id === msg.id) ? prev : [...prev.slice(-80), msg]));
         } else if (type === 'reaction') {
           sentReactionIdsRef.current.add(msg.id);
           spawnFloatingEmoji(content.trim(), currentUser.name);
+        } else if (type === 'party_event') {
+          sentPartyEventIdsRef.current.add(msg.id);
         }
       }
     } catch { }
@@ -203,6 +212,7 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
         const reactionMsgs = rows.filter(r => r.type === 'reaction');
         const voteMsgs = rows.filter(r => r.type === 'vote_skip');
         const trackLogMsgs = rows.filter(r => r.type === 'track_log');
+        const partyEventMsgs = rows.filter(r => r.type === 'party_event');
 
         if (chatMsgs.length > 0) {
           setMessages(prev => {
@@ -270,9 +280,22 @@ export const PartyChatOverlay: React.FC<PartyChatOverlayProps> = ({
             sentReactionIdsRef.current.add(rm.id);
             spawnFloatingEmoji(rm.content, rm.senderName);
           }
+          for (const pm of partyEventMsgs) {
+            if (sentPartyEventIdsRef.current.has(pm.id)) continue;
+            sentPartyEventIdsRef.current.add(pm.id);
+            try {
+              const parsed = JSON.parse(pm.content);
+              if (parsed && typeof parsed.event === 'string') {
+                onPartyEventRef.current?.({ ...parsed, senderId: pm.senderId });
+              }
+            } catch { }
+          }
         } else {
           for (const rm of reactionMsgs) {
             sentReactionIdsRef.current.add(rm.id);
+          }
+          for (const pm of partyEventMsgs) {
+            sentPartyEventIdsRef.current.add(pm.id);
           }
         }
 

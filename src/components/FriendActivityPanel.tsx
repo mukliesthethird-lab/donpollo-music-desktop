@@ -1172,7 +1172,7 @@ export const FriendActivityPanel: React.FC<FriendActivityPanelProps> = ({
                       >
                         {t('listenAlong')}
                       </span>
-                      {group[0].currentSong && group[0].currentSong.isPlaying ? (
+                      {hostUser?.currentSong && hostUser.currentSong.isPlaying ? (
                         <div
                           className="friend-song"
                           style={{
@@ -1185,10 +1185,10 @@ export const FriendActivityPanel: React.FC<FriendActivityPanelProps> = ({
                             display: 'flex',
                             alignItems: 'center',
                           }}
-                          title={group[0].currentSong.title}
+                          title={hostUser.currentSong.title}
                         >
                           <Music size={10} style={{ marginRight: '4px', flexShrink: 0, opacity: 0.7 }} />{' '}
-                          {group[0].currentSong.title}
+                          {hostUser.currentSong.title}
                         </div>
                       ) : (
                         <div className="friend-song" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>

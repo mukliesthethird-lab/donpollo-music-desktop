@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ListMusic, Play, Users, Share2, Download, DownloadCloud, FolderPlus,
-  RefreshCw, Loader2, Heart, Plus, Trash2, Check, Music, FileText, Film
+  RefreshCw, Loader2, Heart, Plus, Trash2, Check, Music, FileText, Film, History, RotateCcw, X
 } from 'lucide-react';
 import { getAudioBadge, formatTrackLikeSpotify, deduplicateTracks } from '../utils/audioRanking';
 import { VIBE_CONFIGS, type VibeType } from '../utils/vibeRecommendation';
@@ -12,6 +12,7 @@ import { TrackListToolbar } from '../components/TrackListToolbar';
 import {
   filterAndSortSongs,
   findDuplicateSongs,
+  isSongInPlaylist,
   removeSongsByIndices,
   type PlaylistSortMode,
 } from '../utils/playlistUtils';
@@ -96,11 +97,59 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
 }) => {
     const [trackFilterQuery, setTrackFilterQuery] = useState('');
     const [trackSortBy, setTrackSortBy] = useState<PlaylistSortMode>('default');
+    const [showActivityPanel, setShowActivityPanel] = useState(false);
+    const [activityItems, setActivityItems] = useState<any[]>([]);
+    const [isActivityLoading, setIsActivityLoading] = useState(false);
 
     useEffect(() => {
       setTrackFilterQuery('');
       setTrackSortBy('default');
+      setShowActivityPanel(false);
+      setActivityItems([]);
     }, [activePlaylistId]);
+
+    const formatRelativeTime = (ts: number) => {
+      if (!ts) return '';
+      const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      if (diffSec < 60) return t('activityJustNow');
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h`;
+      return `${Math.floor(diffSec / 86400)}d`;
+    };
+
+    const loadPlaylistActivity = async (plId: string, silent = false) => {
+      if (!plId) return;
+      if (!silent) setIsActivityLoading(true);
+      try {
+        const ipcFn = (window as any).electronAPI?.getPlaylistActivity;
+        if (ipcFn) {
+          const rows = await ipcFn(plId, 40);
+          if (Array.isArray(rows)) setActivityItems(rows);
+          return;
+        }
+        const headers: Record<string, string> = {};
+        try {
+          const tok = localStorage.getItem('donpollo_session_token');
+          if (tok) headers.Authorization = `Bearer ${tok}`;
+        } catch {}
+        const res = await fetch(`${API_BASE_URL}/api/desktop/playlists/${encodeURIComponent(plId)}/activity?limit=40`, { headers });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.activity)) setActivityItems(data.activity);
+        }
+      } catch {
+        // Silent fail on transient polling error
+      } finally {
+        if (!silent) setIsActivityLoading(false);
+      }
+    };
+
+    useEffect(() => {
+      if (!showActivityPanel || !activePlaylistId) return;
+      loadPlaylistActivity(activePlaylistId, false);
+      const timer = window.setInterval(() => loadPlaylistActivity(activePlaylistId, true), 15000);
+      return () => window.clearInterval(timer);
+    }, [showActivityPanel, activePlaylistId]);
 
     const downloadedIds = useMemo(
       () => new Set(downloadedSongs.map((d: any) => String(d?.id || '')).filter(Boolean)),
@@ -372,6 +421,14 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                   <Users size={16} /> {t('collabButton', { '0': String(pl.collaborators?.length || 0) })}
                 </button>
               )}
+              {(isMyPlaylist || isCollaborator) && (
+                <button
+                  className={`btn-secondary ${showActivityPanel ? 'dp-activity-btn-active' : ''}`}
+                  onClick={() => setShowActivityPanel(prev => !prev)}
+                >
+                  <History size={16} /> {t('activityTab')}
+                </button>
+              )}
               {isMyPlaylist && (
                 <button className="btn-secondary" onClick={async () => {
                   if ((window as any).electronAPI?.createShareCode) {
@@ -394,6 +451,87 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
               )}
             </div>
           </div>
+          {showActivityPanel && (isMyPlaylist || isCollaborator) && (
+            <div className="dp-playlist-activity-panel">
+              <div className="dp-playlist-activity-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '14px' }}>
+                  <History size={16} color="var(--accent-primary)" />
+                  <span>{t('activityTitle')}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    style={{ width: '28px', height: '28px' }}
+                    onClick={() => loadPlaylistActivity(pl.id, false)}
+                    title="Refresh"
+                  >
+                    <RefreshCw size={13} className={isActivityLoading ? 'spinner' : ''} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    style={{ width: '28px', height: '28px' }}
+                    onClick={() => setShowActivityPanel(false)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+              {isActivityLoading && activityItems.length === 0 ? (
+                <div className="dp-playlist-activity-empty">
+                  <Loader2 size={18} className="spinner" />
+                </div>
+              ) : activityItems.length === 0 ? (
+                <div className="dp-playlist-activity-empty">{t('activityEmpty')}</div>
+              ) : (
+                <div className="dp-playlist-activity-list">
+                  {activityItems.map((item) => {
+                    const isRemoved = item.action === 'remove_song';
+                    const isAdded = item.action === 'add_song';
+                    const canRestore = isRemoved && canEditSongs && item.song && !isSongInPlaylist(pl.songs, item.song);
+                    return (
+                      <div key={item.id} className="dp-playlist-activity-row">
+                        <img
+                          src={item.actorAvatar || getDefaultDiscordAvatar(item.actorId, item.actorName)}
+                          onError={(e) => handleAvatarError(e, item.actorId, item.actorName)}
+                          alt=""
+                          className="dp-playlist-activity-avatar"
+                        />
+                        <div className="dp-playlist-activity-body">
+                          <span className="dp-playlist-activity-actor">{item.actorName}</span>{' '}
+                          <span className="dp-playlist-activity-verb">
+                            {isAdded
+                              ? t('activityAddedSong')
+                              : isRemoved
+                                ? t('activityRemovedSong')
+                                : t('activityJoinedCollab')}
+                          </span>
+                          {item.song?.title && (
+                            <span className="dp-playlist-activity-song"> {item.song.title}</span>
+                          )}
+                          <span className="dp-playlist-activity-time"> · {formatRelativeTime(item.createdAt)}</span>
+                        </div>
+                        {canRestore && (
+                          <button
+                            type="button"
+                            className="dp-playlist-activity-restore"
+                            onClick={async () => {
+                              await addSongToPlaylist(pl.id, item.song, true);
+                              showToast(t('activityRestoredToast'), 'success');
+                              window.setTimeout(() => loadPlaylistActivity(pl.id, true), 400);
+                            }}
+                          >
+                            <RotateCcw size={12} /> {t('activityRestore')}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
           {isMixGeneratingId === pl.id ? (
             <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--text-secondary)' }}>
               <Loader2 size={36} className="spinner" style={{ margin: '0 auto 16px', color: 'var(--accent-primary)' }} />
@@ -453,7 +591,7 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({
                           if ((window as any).electronAPI) await (window as any).electronAPI.savePlaylist(updated);
                           setPlaylists(prev => prev.map(p => p.id === pl.id ? updated : p));
                         } else if (draggedGlobalSong && draggedPlaylistSongIdx === null) {
-                          if (!pl.songs.some(s => s.id === draggedGlobalSong.id)) {
+                          if (!isSongInPlaylist(pl.songs, draggedGlobalSong)) {
                             const newSongs = [...pl.songs];
                             const songWithAddedBy = {
                               ...draggedGlobalSong,

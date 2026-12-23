@@ -461,28 +461,24 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                       if (draggedQueueIdx === null || isPlayingNow) return;
                       setDragOverQueueIdx(idx);
                     }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggedQueueIdx === null || isPlayingNow || draggedQueueIdx === idx) return;
+                      const newQ = [...queue];
+                      const [draggedItem] = newQ.splice(draggedQueueIdx, 1);
+                      newQ.splice(idx, 0, draggedItem);
+                      setQueue(newQ);
+                      setOriginalQueue(newQ);
+                      setCurrentIndex(prev => {
+                        if (prev === draggedQueueIdx) return idx;
+                        if (draggedQueueIdx < prev && idx >= prev) return prev - 1;
+                        if (draggedQueueIdx > prev && idx <= prev) return prev + 1;
+                        return prev;
+                      });
+                      setDraggedQueueIdx(null);
+                      setDragOverQueueIdx(null);
+                    }}
                     onDragEnd={() => {
-                      if (draggedQueueIdx !== null && dragOverQueueIdx !== null && draggedQueueIdx !== dragOverQueueIdx) {
-                        setQueue(prev => {
-                          const newQ = [...prev];
-                          const draggedItem = newQ[draggedQueueIdx];
-                          newQ.splice(draggedQueueIdx, 1);
-                          newQ.splice(dragOverQueueIdx, 0, draggedItem);
-                          setOriginalQueue(newQ);
-                          return newQ;
-                        });
-
-                        setCurrentIndex(prev => {
-                          if (prev === draggedQueueIdx) {
-                            return dragOverQueueIdx;
-                          } else if (draggedQueueIdx < prev && dragOverQueueIdx >= prev) {
-                            return prev - 1;
-                          } else if (draggedQueueIdx > prev && dragOverQueueIdx <= prev) {
-                            return prev + 1;
-                          }
-                          return prev;
-                        });
-                      }
                       setDraggedQueueIdx(null);
                       setDragOverQueueIdx(null);
                     }}
@@ -537,12 +533,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                         }}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setQueue(prev => {
-                            const newQ = [...prev];
-                            newQ.splice(idx, 1);
-                            setOriginalQueue(newQ);
-                            return newQ;
-                          });
+                          const newQ = [...queue];
+                          newQ.splice(idx, 1);
+                          setQueue(newQ);
+                          setOriginalQueue(newQ);
                         }}
                         onMouseEnter={(e) => e.currentTarget.style.color = 'var(--accent-primary)'}
                         onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-muted)'}

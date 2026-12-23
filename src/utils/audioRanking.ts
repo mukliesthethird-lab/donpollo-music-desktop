@@ -725,6 +725,91 @@ export async function searchItunesTracks(
   }
 }
 
+async function fetchItunesJsonWithFallback(url: string, fetchUrlFn?: (url: string) => Promise<any>): Promise<any> {
+  let data: any;
+  try {
+    const res = await fetch(url);
+    if (res.ok) data = await res.json();
+  } catch {
+    if (fetchUrlFn) {
+      try { data = await fetchUrlFn(url); } catch {}
+    }
+  }
+  if (!data && fetchUrlFn) {
+    try { data = await fetchUrlFn(url); } catch {}
+  }
+  if (typeof data === 'string') {
+    try { data = JSON.parse(data); } catch {}
+  }
+  return data;
+}
+
+export async function fetchItunesArtistSongs(
+  artistName: string,
+  filter: 'popular' | 'newest' = 'popular',
+  limit = 25,
+  fetchUrlFn?: (url: string) => Promise<any>,
+  country?: string
+): Promise<any[]> {
+  const cleanArtist = artistName.trim();
+  if (!cleanArtist) return [];
+  const effectiveCountry = country || getSearchCountryCode();
+  const buildUrl = (cntry: string) =>
+    `https://itunes.apple.com/search?term=${encodeURIComponent(cleanArtist)}&entity=song&limit=80&country=${encodeURIComponent(cntry)}`;
+
+  try {
+    let data = await fetchItunesJsonWithFallback(buildUrl(effectiveCountry), fetchUrlFn);
+    if ((!data?.results || data.results.length === 0) && effectiveCountry !== 'US') {
+      const fb = await fetchItunesJsonWithFallback(buildUrl('US'), fetchUrlFn);
+      if (fb?.results?.length > 0) data = fb;
+    }
+    if (!Array.isArray(data?.results)) return [];
+
+    let tracks = data.results.filter((t: any) =>
+      t?.trackName &&
+      t?.artistName &&
+      doesArtistMatch(t.artistName, cleanArtist) !== 'none' &&
+      !isUnwantedTrackVariant(t.trackName, t.artistName)
+    );
+
+    if (filter === 'newest') {
+      tracks = [...tracks].sort(
+        (a: any, b: any) => new Date(b.releaseDate || 0).getTime() - new Date(a.releaseDate || 0).getTime()
+      );
+    }
+
+    const seen = new Set<string>();
+    const out: any[] = [];
+    for (const t of tracks) {
+      const key = String(t.trackName).toLowerCase().trim();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const art = (t.artworkUrl600 || t.artworkUrl160 || t.artworkUrl100 || t.artworkUrl60 || '')
+        .replace('100x100bb.jpg', '500x500bb.jpg')
+        .replace('100x100bb.png', '500x500bb.png')
+        .replace('160x160bb.jpg', '600x600bb.jpg');
+      out.push({
+        id: null,
+        title: t.trackName,
+        artist: t.artistName,
+        album: t.collectionName || '',
+        releaseDate: t.releaseDate || '',
+        thumbnail: art,
+        cover: art,
+        duration: (t.trackTimeMillis && t.trackTimeMillis > 0) ? Math.floor(t.trackTimeMillis / 1000) : 0,
+        originalQuery: `${t.artistName} ${t.trackName}`,
+        isPodcast: false,
+        source: 'itunes',
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (err) {
+    console.error('fetchItunesArtistSongs error:', err);
+    return [];
+  }
+}
+
 /**
  * Returns a UI badge object describing the media type.
  */
@@ -775,8 +860,8 @@ export function cleanBaseSongTitle(title?: string): string {
   clean = clean.replace(/\s*[-–—|:\/]\s*.*$/, '');
   // Strip feature tags
   clean = clean.replace(/\s+(feat\.|ft\.|featuring|with)\s+.*$/i, '');
-  // Strip all non-alphanumeric characters (including ?, !, quotes, symbols)
-  clean = clean.replace(/[^a-zA-Z0-9\s]/g, '');
+  // Strip all non-alphanumeric characters while preserving Unicode letters/numbers (JP/KR/CN/Cyrillic/etc.)
+  clean = clean.replace(/[^\p{L}\p{N}\s]/gu, '');
   return clean.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
@@ -790,7 +875,7 @@ export function deduplicateTracks(tracks: any[], maxPerArtist = 4, targetCount =
   if (!tracks || !Array.isArray(tracks)) return [];
 
   const attemptDedup = (cap: number) => {
-    const seenBaseTitles = new Set<string>();
+    const seenTrackKeys = new Set<string>();
     const seenIds = new Set<string>();
     const artistCounts: Record<string, number> = {};
     const result: any[] = [];
@@ -805,21 +890,24 @@ export function deduplicateTracks(tracks: any[], maxPerArtist = 4, targetCount =
       if (track.id && seenIds.has(track.id)) continue;
 
       const baseTitle = cleanBaseSongTitle(track.title);
-      if (!baseTitle || baseTitle.length < 2) continue;
+      if (!baseTitle || baseTitle.length < 1) continue;
 
-      // Title deduplication: If this core song title already exists in the mix, skip it!
-      if (seenBaseTitles.has(baseTitle)) continue;
+      // Artist key (Unicode-safe so JP/KR/CN artists don't collapse to empty string)
+      const rawArtist = (track.artist || 'Unknown').trim().toLowerCase().split(/\s*[,/&]\s*/)[0];
+      const artistKey = rawArtist.replace(/[^\p{L}\p{N}]/gu, '');
+      const trackKey = artistKey && artistKey !== 'unknown' ? `${baseTitle}::${artistKey}` : baseTitle;
+
+      // Deduplicate on title+artist so distinct songs with the same title across different artists survive
+      if (seenTrackKeys.has(trackKey)) continue;
 
       // Artist cap (e.g. max 4 tracks by same artist in 1 mix)
-      const rawArtist = (track.artist || 'Unknown').trim().toLowerCase().split(/\s*[,/&]\s*/)[0];
-      const artistKey = rawArtist.replace(/[^a-zA-Z0-9]/g, '');
       if (cap > 0 && artistKey) {
         const currentCount = artistCounts[artistKey] || 0;
         if (currentCount >= cap) continue;
         artistCounts[artistKey] = currentCount + 1;
       }
 
-      seenBaseTitles.add(baseTitle);
+      seenTrackKeys.add(trackKey);
       if (track.id) seenIds.add(track.id);
       result.push(track);
     }

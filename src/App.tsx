@@ -191,6 +191,7 @@ function App() {
         vibeCheckEnabled: true,
         vibeCheckInterval: 15,
         autoplay: true,
+        dynamicIslandMode: 'auto-hide',
         ...saved,
         performance: perf,
       };
@@ -204,6 +205,7 @@ function App() {
         vibeCheckEnabled: true,
         vibeCheckInterval: 15,
         autoplay: true,
+        dynamicIslandMode: 'auto-hide',
         performance: { ...DEFAULT_PERFORMANCE_CONFIG },
       };
     }
@@ -489,6 +491,22 @@ function App() {
   const hostEndedAtRef = useRef<number>(0);
   const hostAcceptedAtRef = useRef<number>(0);
   const hostEmptyPollsRef = useRef<number>(0);
+  const prevPartyGuestsRef = useRef<Map<string, { username: string; avatarUrl: string }>>(new Map());
+  const prevPartyGuestsInitRef = useRef<boolean>(false);
+  const notifiedIncomingReqIdsRef = useRef<Set<string>>(new Set());
+  const recentlyKickedIdsRef = useRef<Set<string>>(new Set());
+  const prevHostQueueRef = useRef<Array<{
+    key: string;
+    id: string;
+    title: string;
+    artist: string;
+    addedById?: string;
+    addedByName?: string;
+    addedByAvatar?: string;
+  }>>([]);
+  const prevHostQueueInitRef = useRef<boolean>(false);
+  const prevHostCurrentSongIdRef = useRef<string | null>(null);
+  const pushIslandAlertRef = useRef<(kicker: string, title: string, sub: string, cover?: string, durationMs?: number) => void>(() => { });
   const onlineUsersRef = useRef<any[]>([]);
   const [cacheSize, setCacheSize] = useState<number>(0);
   const [cachePath, setCachePath] = useState<string>('');
@@ -508,15 +526,55 @@ function App() {
       hostEmptyPollsRef.current = 0;
       await (window as any).electronAPI?.deleteParty?.(me.id);
     }
+    // Consume any leftover 'ended' rows for this host BEFORE entering guest mode,
+    // otherwise the very first syncPresence poll immediately kicks the user out with "Party ended".
+    if (me?.id && (window as any).electronAPI?.pollJoinRequests && (window as any).electronAPI?.respondJoinRequest) {
+      try {
+        const existingReqs = await (window as any).electronAPI.pollJoinRequests(me.id);
+        const staleEnded = Array.isArray(existingReqs?.outgoing)
+          ? existingReqs.outgoing.filter((r: any) => r.status === 'ended' && r.hostId === targetHostId)
+          : [];
+        for (const r of staleEnded) {
+          await (window as any).electronAPI.respondJoinRequest(r.id, 'consumed');
+        }
+      } catch { }
+    }
     hostMissCountRef.current = 0;
     syncingGuestSongIdRef.current = null;
+    prevHostQueueRef.current = [];
+    prevHostQueueInitRef.current = false;
+    prevHostCurrentSongIdRef.current = null;
+    activePartyIdRef.current = targetHostId;
+    isGuestPartyRef.current = true;
     setActivePartyId(targetHostId);
     setIsGuest(true);
     setPopupPartyId(null);
+
+    const rawLang = localStorage.getItem('donpollo_language');
+    const safeLang: Language = (rawLang === 'id' || rawLang === 'en' || rawLang === 'ja' || rawLang === 'ko') ? rawLang : 'id';
+    const ti = createTranslator(safeLang);
+    const hostInfo = onlineUsersRef.current.find((u: any) => u.discordId === targetHostId) || collabUserCacheRef.current[targetHostId];
+    const hostName = hostInfo?.username || 'Host';
+    const hostAvatar = hostInfo?.avatarUrl || getDefaultDiscordAvatar(targetHostId, hostName);
+    pushIslandAlertRef.current(
+      '',
+      ti('diPartyJoinedHostTitle', { name: hostName }),
+      ti('diPartyJoinedHostSub'),
+      hostAvatar,
+      5500
+    );
   }, [isGuest]);
 
   const leaveCurrentParty = useCallback(async () => {
     if (isGuest) {
+      activePartyIdRef.current = null;
+      isGuestPartyRef.current = false;
+      hostMissCountRef.current = 0;
+      prevPartyGuestsRef.current.clear();
+      prevPartyGuestsInitRef.current = false;
+      prevHostQueueRef.current = [];
+      prevHostQueueInitRef.current = false;
+      prevHostCurrentSongIdRef.current = null;
       setIsGuest(false);
       setActivePartyId(null);
       setPopupPartyId(null);
@@ -526,6 +584,9 @@ function App() {
       const myId = discordUserRef.current.id;
       hostEndedAtRef.current = Date.now();
       hostEmptyPollsRef.current = 0;
+      activePartyIdRef.current = null;
+      prevPartyGuestsRef.current.clear();
+      prevPartyGuestsInitRef.current = false;
       setActivePartyId(null);
       setPopupPartyId(null);
       // Optimistically clear partyId from local friends so UI & auto-promote immediately settle
@@ -986,8 +1047,10 @@ function App() {
           const user = await res.json();
           localStorage.setItem('donpollo_user', JSON.stringify(user));
           localStorage.setItem('donpollo_discord_token', token);
+          const sessionRes = await api.exchangeSessionToken?.(token);
+          if (sessionRes?.token) localStorage.setItem('donpollo_session_token', sessionRes.token);
           setDiscordUser(user);
-          showToast('Login Discord berhasil! 🎉', 'success');
+          showToast('Login Discord berhasil!', 'success');
         } catch (e) {
           console.error('Discord deep-link login error:', e);
         }
@@ -996,6 +1059,24 @@ function App() {
     return () => {
       if (unsub) unsub();
     };
+  }, []);
+
+  // Restore & refresh signed session token in Electron main on startup
+  useEffect(() => {
+    const api = (window as any).electronAPI;
+    if (!api) return;
+    const savedSession = localStorage.getItem('donpollo_session_token');
+    if (savedSession && api.setSessionToken) {
+      api.setSessionToken(savedSession);
+    }
+    const discordTok = localStorage.getItem('donpollo_discord_token');
+    if (discordTok && api.exchangeSessionToken) {
+      api.exchangeSessionToken(discordTok).then((res: any) => {
+        if (res?.token) {
+          localStorage.setItem('donpollo_session_token', res.token);
+        }
+      }).catch(() => { });
+    }
   }, []);
 
   // Handle Listen Along invite from deep link (donpollo://listen?u=xxx)
@@ -1524,10 +1605,14 @@ function App() {
   myCustomStatusRef.current = myCustomStatus;
   const lastHostPartySyncRef = useRef<{ time: number; songId: string | null; isPlaying: boolean }>({ time: 0, songId: null, isPlaying: false });
   const lastActivityRef = useRef<string>('');
+  const syncGenRef = useRef(0);
   useEffect(() => {
     if (!discordUser) return;
+    let cancelled = false;
+    const myGen = ++syncGenRef.current;
 
     const syncPresence = async () => {
+      if (cancelled) return;
       if (isSyncingRef.current) {
         pendingSyncRef.current = true;
         return;
@@ -1535,12 +1620,14 @@ function App() {
       isSyncingRef.current = true;
 
       const activeSong = currentSongRef.current;
+      const liveIsGuest = isGuest && isGuestPartyRef.current;
+      const liveActivePartyId = activePartyIdRef.current;
       const hostFallbackAddedBy = {
         id: discordUser.id,
         name: discordUser.global_name || discordUser.username,
         avatarUrl: getDiscordAvatar(discordUser) || getDefaultDiscordAvatar(discordUser.id, discordUser.username),
       };
-      const activeQueue = isGuest
+      const activeQueue = liveIsGuest
         ? []
         : (queueRef.current || []).slice(0, 50).map((s: any) => {
           if (!s) return s;
@@ -1574,11 +1661,11 @@ function App() {
             : 'idle';
 
           const knownUsers = onlineUsersRef.current || [];
-          const withinHostEndCooldown = Date.now() - hostEndedAtRef.current < 5000;
-          const hasPartyGuestsNow = !isGuest && !withinHostEndCooldown && !!discordUser && knownUsers.some((u: any) => u.partyId === discordUser.id);
-          const isHosting = !isGuest && !!discordUser && (activePartyId === discordUser.id || hasPartyGuestsNow);
-          const currentPartyId = isGuest ? activePartyId : (isHosting ? discordUser.id : null);
-          const hostFriend = isGuest && activePartyId ? knownUsers.find((u: any) => u.discordId === activePartyId) : null;
+          const withinHostEndCooldown = Date.now() - hostEndedAtRef.current < 12000;
+          const hasPartyGuestsNow = !liveIsGuest && !withinHostEndCooldown && !!discordUser && knownUsers.some((u: any) => u.partyId === discordUser.id);
+          const isHosting = !liveIsGuest && !!discordUser && (liveActivePartyId === discordUser.id || hasPartyGuestsNow);
+          const currentPartyId = liveIsGuest ? liveActivePartyId : (isHosting ? discordUser.id : null);
+          const hostFriend = liveIsGuest && liveActivePartyId ? knownUsers.find((u: any) => u.discordId === liveActivePartyId) : null;
           const partyPeersCount = currentPartyId
             ? knownUsers.filter((u: any) => u.partyId === currentPartyId && u.discordId !== discordUser.id).length
             : 0;
@@ -1678,19 +1765,23 @@ function App() {
             }
           }
 
+          if (cancelled) return;
+
           const isSyncSuccess = !syncError;
+          const postSyncWithinCooldown = Date.now() - hostEndedAtRef.current < 12000;
           const hasActiveGuests = !!discordUser && users.some((u: any) => u.partyId === discordUser.id);
           // Auto-promote Host when friends join directly (online status), respecting cooldown after Host leaves
           if (
-            !isGuest &&
+            !liveIsGuest &&
             discordUser &&
-            activePartyId !== discordUser.id &&
+            liveActivePartyId !== discordUser.id &&
             hasActiveGuests &&
-            Date.now() - hostEndedAtRef.current > 5000
+            !postSyncWithinCooldown
           ) {
             hostEmptyPollsRef.current = 0;
+            activePartyIdRef.current = discordUser.id;
             setActivePartyId(discordUser.id);
-          } else if (!isGuest && discordUser && activePartyId === discordUser.id && isSyncSuccess) {
+          } else if (!liveIsGuest && discordUser && liveActivePartyId === discordUser.id && isSyncSuccess) {
             // Auto-close empty Host party when all guests have left (with 10s grace after accepting a join request)
             if (hasActiveGuests || Date.now() - hostAcceptedAtRef.current < 10000) {
               hostEmptyPollsRef.current = 0;
@@ -1698,6 +1789,10 @@ function App() {
               hostEmptyPollsRef.current += 1;
               if (hostEmptyPollsRef.current >= 4) {
                 hostEmptyPollsRef.current = 0;
+                hostEndedAtRef.current = Date.now();
+                activePartyIdRef.current = null;
+                prevPartyGuestsRef.current.clear();
+                prevPartyGuestsInitRef.current = false;
                 setActivePartyId(null);
                 (window as any).electronAPI?.deleteParty?.(discordUser.id);
               }
@@ -1751,6 +1846,171 @@ function App() {
             try { localStorage.setItem('donpollo_collab_user_cache', JSON.stringify(collabUserCacheRef.current)); } catch { }
           }
 
+          // ── Party join/leave notifications on DonPollo Island (for host AND other guests) ──
+          const rawIslandLang = localStorage.getItem('donpollo_language');
+          const islandLang: Language = (rawIslandLang === 'id' || rawIslandLang === 'en' || rawIslandLang === 'ja' || rawIslandLang === 'ko') ? rawIslandLang : 'id';
+          const ti = createTranslator(islandLang);
+          const getUserInfo = (userId?: string | null, fallbackName = 'Friend') => {
+            const u = userId ? (users.find((x: any) => x.discordId === userId) || collabUserCacheRef.current[userId]) : null;
+            const name = u?.username || fallbackName;
+            const avatar = u?.avatarUrl || (userId ? getDefaultDiscordAvatar(userId, name) : '');
+            return { name, avatar };
+          };
+
+          const watchedPartyId = discordUser && (!liveIsGuest ? (postSyncWithinCooldown ? null : liveActivePartyId) : liveActivePartyId);
+          if (discordUser && watchedPartyId && isSyncSuccess) {
+            const currentGuests = new Map<string, { username: string; avatarUrl: string }>();
+            for (const u of users) {
+              if (
+                u.partyId === watchedPartyId &&
+                u.discordId &&
+                u.discordId !== discordUser.id &&
+                u.discordId !== watchedPartyId
+              ) {
+                currentGuests.set(u.discordId, {
+                  username: u.username || 'Friend',
+                  avatarUrl: u.avatarUrl || getDefaultDiscordAvatar(u.discordId, u.username || 'Friend'),
+                });
+              }
+            }
+            if (prevPartyGuestsInitRef.current) {
+              for (const [gid, info] of currentGuests.entries()) {
+                if (!prevPartyGuestsRef.current.has(gid)) {
+                  pushIslandAlertRef.current(
+                    '',
+                    ti('diPartyGuestJoinedTitle', { name: info.username }),
+                    ti('diPartyGuestJoinedSub'),
+                    info.avatarUrl,
+                    5500
+                  );
+                }
+              }
+              for (const [gid, info] of prevPartyGuestsRef.current.entries()) {
+                if (!currentGuests.has(gid)) {
+                  if (recentlyKickedIdsRef.current.has(gid)) {
+                    recentlyKickedIdsRef.current.delete(gid);
+                    continue;
+                  }
+                  pushIslandAlertRef.current(
+                    '',
+                    ti('diPartyGuestLeftTitle', { name: info.username }),
+                    ti('diPartyGuestLeftSub'),
+                    info.avatarUrl,
+                    5500
+                  );
+                }
+              }
+            }
+            prevPartyGuestsRef.current = currentGuests;
+            prevPartyGuestsInitRef.current = true;
+          } else {
+            prevPartyGuestsRef.current.clear();
+            prevPartyGuestsInitRef.current = false;
+          }
+
+          // ── Guest-side 2-way queue diff notifications (host & peer additions/removals) ──
+          if (liveIsGuest && liveActivePartyId && isSyncSuccess && discordUser) {
+            const hostEntry = users.find((u: any) => u.discordId === liveActivePartyId);
+            if (hostEntry && Array.isArray(hostEntry.queue)) {
+              const hostName = hostEntry.username || 'Host';
+              const hostAvatar = hostEntry.avatarUrl || getDefaultDiscordAvatar(liveActivePartyId, hostName);
+              const hostCurId = hostEntry.currentSong?.id ? String(hostEntry.currentSong.id) : null;
+              const prevCurId = prevHostCurrentSongIdRef.current;
+
+              const currentItems = hostEntry.queue
+                .filter((s: any) => s && !s.isAutoplay && (s.id || s.title))
+                .map((s: any) => {
+                  const sid = s.id ? String(s.id) : '';
+                  const title = String(s.title || 'a song');
+                  const artist = String(s.artist || '');
+                  const rawBy = s.addedBy?.name || s.addedBy?.username;
+                  const validBy = rawBy && rawBy !== 'undefined' && rawBy !== 'null' ? String(rawBy) : '';
+                  return {
+                    key: sid || `${title.toLowerCase()}::${artist.toLowerCase()}`,
+                    id: sid,
+                    title,
+                    artist,
+                    addedById: s.addedBy?.id ? String(s.addedBy.id) : undefined,
+                    addedByName: validBy || undefined,
+                    addedByAvatar: s.addedBy?.avatarUrl || s.addedBy?.avatar || undefined,
+                  };
+                });
+
+              if (prevHostQueueInitRef.current) {
+                const countByKey = (arr: typeof currentItems) => {
+                  const m = new Map<string, number>();
+                  for (const it of arr) m.set(it.key, (m.get(it.key) || 0) + 1);
+                  return m;
+                };
+                const prevCounts = countByKey(prevHostQueueRef.current);
+                const curCounts = countByKey(currentItems);
+
+                const added: typeof currentItems = [];
+                const seenAdded = new Map<string, number>();
+                for (const it of currentItems) {
+                  const extra = (curCounts.get(it.key) || 0) - (prevCounts.get(it.key) || 0);
+                  const already = seenAdded.get(it.key) || 0;
+                  if (extra > already) {
+                    seenAdded.set(it.key, already + 1);
+                    // Ignore the active song transitioning in on track change & our own request echo
+                    if (it.id && hostCurId && it.id === hostCurId && hostCurId !== prevCurId) continue;
+                    if (it.addedById && it.addedById === discordUser.id) continue;
+                    added.push(it);
+                  }
+                }
+
+                const removed: typeof currentItems = [];
+                const seenRemoved = new Map<string, number>();
+                for (const it of prevHostQueueRef.current) {
+                  const deficit = (prevCounts.get(it.key) || 0) - (curCounts.get(it.key) || 0);
+                  const already = seenRemoved.get(it.key) || 0;
+                  if (deficit > already) {
+                    seenRemoved.set(it.key, already + 1);
+                    // Ignore songs that just started playing or just finished advancing
+                    if (it.id && ((prevCurId && it.id === prevCurId) || (hostCurId && it.id === hostCurId))) continue;
+                    removed.push(it);
+                  }
+                }
+
+                if (added.length === 1) {
+                  const item = added[0];
+                  const adderName = item.addedByName || hostName;
+                  const adderAvatar = item.addedByAvatar || (item.addedById ? getUserInfo(item.addedById, adderName).avatar : hostAvatar);
+                  const sArtist = item.artist ? ` ${ti('diBy')} ${item.artist}` : '';
+                  const titleText = ti('diPartyJustAdded', { name: adderName });
+                  const subText = `${item.title}${sArtist}`;
+                  showToast(`${titleText} ${subText}`, 'success');
+                  pushIslandAlertRef.current('', titleText, subText, adderAvatar, 5500);
+                } else if (added.length > 1) {
+                  const titleText = ti('diPartyBulkAddedTitle', { name: hostName, count: String(added.length) });
+                  const subText = ti('diPartyBulkAddedSub');
+                  showToast(titleText, 'success');
+                  pushIslandAlertRef.current('', titleText, subText, hostAvatar, 5500);
+                } else if (removed.length >= 2 && currentItems.length <= 1) {
+                  const titleText = ti('diPartyClearedTitle', { name: hostName });
+                  const subText = ti('diPartyClearedSub');
+                  showToast(titleText, 'error');
+                  pushIslandAlertRef.current('', titleText, subText, hostAvatar, 5500);
+                } else if (removed.length === 1) {
+                  const item = removed[0];
+                  const sArtist = item.artist ? ` ${ti('diBy')} ${item.artist}` : '';
+                  const titleText = ti('diPartyRemovedTitle', { name: hostName });
+                  const subText = `${item.title}${sArtist}`;
+                  showToast(`${titleText} ${subText}`, 'error');
+                  pushIslandAlertRef.current('', titleText, subText, hostAvatar, 5500);
+                }
+              }
+
+              prevHostQueueRef.current = currentItems;
+              prevHostQueueInitRef.current = true;
+              prevHostCurrentSongIdRef.current = hostCurId;
+            }
+          } else {
+            prevHostQueueRef.current = [];
+            prevHostQueueInitRef.current = false;
+            prevHostCurrentSongIdRef.current = null;
+          }
+
           // ── Host-left detection with grace period ──
           // If this client is a guest and the host is no longer in the online user list, handle with grace period
           if (isGuest && activePartyId) {
@@ -1762,7 +2022,9 @@ function App() {
               hostMissCountRef.current += 1;
               // 6 consecutive cycles (~9s) of host missing before declaring party ended
               if (hostMissCountRef.current >= 6) {
+                const { avatar: hostAvatar } = getUserInfo(activePartyId, 'Host');
                 showToast(t('hostLeftParty'), 'error');
+                pushIslandAlertRef.current('', ti('diPartyHostLeftTitle'), ti('diPartyHostLeftSub'), hostAvatar, 5500);
                 setIsGuest(false);
                 setActivePartyId(null);
                 hostMissCountRef.current = 0;
@@ -1779,36 +2041,56 @@ function App() {
           setJoinRequests(reqs);
           setCollabInvites(collabs);
 
-          // Handle Guest acceptance automatically
+          // Notify host on DonPollo Island for new incoming join requests
+          if (!isGuest && Array.isArray(reqs.incoming)) {
+            const liveIds = new Set<string>();
+            for (const req of reqs.incoming) {
+              if (!req?.id) continue;
+              const reqId = String(req.id);
+              liveIds.add(reqId);
+              if (!notifiedIncomingReqIdsRef.current.has(reqId)) {
+                notifiedIncomingReqIdsRef.current.add(reqId);
+                const { name: gName, avatar: gAvatar } = getUserInfo(req.guestId, req.guestName || 'Friend');
+                pushIslandAlertRef.current(
+                  '',
+                  ti('diPartyIncomingReqTitle', { name: gName }),
+                  ti('diPartyIncomingReqSub'),
+                  req.guestAvatar || gAvatar,
+                  6000
+                );
+              }
+            }
+            for (const oldId of Array.from(notifiedIncomingReqIdsRef.current)) {
+              if (!liveIds.has(oldId)) notifiedIncomingReqIdsRef.current.delete(oldId);
+            }
+          }
+
+          // Handle Guest join/leave/kick/ended responses (process kicked/ended FIRST so stale accepted never re-joins)
           if (reqs.outgoing && reqs.outgoing.length > 0) {
             const allAccepted = reqs.outgoing.filter((r: any) => r.status === 'accepted');
             const allRejected = reqs.outgoing.filter((r: any) => r.status === 'rejected');
             const allKicked = reqs.outgoing.filter((r: any) => r.status === 'kicked');
             const allEnded = reqs.outgoing.filter((r: any) => r.status === 'ended');
 
-            if (allAccepted.length > 0) {
-              if (!isGuest) {
-                hostMissCountRef.current = 0;
-                syncingGuestSongIdRef.current = null;
-                setActivePartyId(allAccepted[0].hostId);
-                setIsGuest(true);
-                showToast(t('nowListeningWith') + '...', 'success');
-              }
-              for (const req of allAccepted) {
-                await (window as any).electronAPI.respondJoinRequest(req.id, 'consumed');
-              }
-            }
-
-            if (allRejected.length > 0) {
-              showToast(t('joinRequestRejected'), 'error');
-              for (const req of allRejected) {
-                await (window as any).electronAPI.respondJoinRequest(req.id, 'consumed');
-              }
-            }
+            // If we're accepting a fresh request right now, stale 'ended' from an earlier party
+            // should still win ONLY if we're currently a guest of that host; otherwise consume it silently.
+            const blockedHostIds = new Set<string>([
+              ...allKicked.map((r: any) => String(r.hostId || '')),
+              ...allEnded.map((r: any) => String(r.hostId || '')),
+            ].filter(Boolean));
 
             if (allKicked.length > 0) {
-              if (isGuest && allKicked.some((r: any) => !activePartyId || r.hostId === activePartyId)) {
+              if (liveIsGuest && allKicked.some((r: any) => !liveActivePartyId || r.hostId === liveActivePartyId)) {
+                const { avatar: hostAvatar } = getUserInfo(allKicked[0].hostId || liveActivePartyId, 'Host');
                 showToast(t('kickedFromParty') || 'You have been kicked from the party', 'error');
+                pushIslandAlertRef.current('', ti('diPartyKickedTitle'), ti('diPartyKickedSub'), hostAvatar, 5500);
+                activePartyIdRef.current = null;
+                isGuestPartyRef.current = false;
+                prevPartyGuestsRef.current.clear();
+                prevPartyGuestsInitRef.current = false;
+                prevHostQueueRef.current = [];
+                prevHostQueueInitRef.current = false;
+                prevHostCurrentSongIdRef.current = null;
                 setIsGuest(false);
                 setActivePartyId(null);
                 if (audioRef.current) audioRef.current.pause();
@@ -1821,14 +2103,57 @@ function App() {
             }
 
             if (allEnded.length > 0) {
-              if (isGuest && allEnded.some((r: any) => !activePartyId || r.hostId === activePartyId)) {
+              if (liveIsGuest && allEnded.some((r: any) => !liveActivePartyId || r.hostId === liveActivePartyId)) {
+                const { avatar: hostAvatar } = getUserInfo(allEnded[0].hostId || liveActivePartyId, 'Host');
                 showToast(t('hostLeftParty'), 'error');
+                pushIslandAlertRef.current('', ti('diPartyHostLeftTitle'), ti('diPartyHostLeftSub'), hostAvatar, 5500);
+                activePartyIdRef.current = null;
+                isGuestPartyRef.current = false;
+                prevPartyGuestsRef.current.clear();
+                prevPartyGuestsInitRef.current = false;
+                prevHostQueueRef.current = [];
+                prevHostQueueInitRef.current = false;
+                prevHostCurrentSongIdRef.current = null;
                 setIsGuest(false);
                 setActivePartyId(null);
                 if (audioRef.current) audioRef.current.pause();
                 setIsPlaying(false);
               }
               for (const req of allEnded) {
+                await (window as any).electronAPI.respondJoinRequest(req.id, 'consumed');
+              }
+            }
+
+            if (allAccepted.length > 0) {
+              const validAccepted = allAccepted.filter((r: any) => !blockedHostIds.has(String(r.hostId || '')));
+              if (!liveIsGuest && validAccepted.length > 0) {
+                const targetHostId = validAccepted[0].hostId;
+                const { name: hostName, avatar: hostAvatar } = getUserInfo(targetHostId, 'Host');
+                hostMissCountRef.current = 0;
+                syncingGuestSongIdRef.current = null;
+                activePartyIdRef.current = targetHostId;
+                isGuestPartyRef.current = true;
+                setActivePartyId(targetHostId);
+                setIsGuest(true);
+                showToast(t('nowListeningWith') + '...', 'success');
+                pushIslandAlertRef.current(
+                  '',
+                  ti('diPartyJoinedHostTitle', { name: hostName }),
+                  ti('diPartyJoinedHostSub'),
+                  hostAvatar,
+                  5500
+                );
+              }
+              for (const req of allAccepted) {
+                await (window as any).electronAPI.respondJoinRequest(req.id, 'consumed');
+              }
+            }
+
+            if (allRejected.length > 0) {
+              const { name: hostName, avatar: hostAvatar } = getUserInfo(allRejected[0].hostId, 'Host');
+              showToast(t('joinRequestRejected'), 'error');
+              pushIslandAlertRef.current('', hostName, ti('diPartyReqRejectedSub'), hostAvatar, 5500);
+              for (const req of allRejected) {
                 await (window as any).electronAPI.respondJoinRequest(req.id, 'consumed');
               }
             }
@@ -1852,7 +2177,11 @@ function App() {
             setOriginalQueue((prevQueue: any[]) => [...prevQueue, ...newSongs]);
 
             for (const req of queueReqs) {
-              showToast(`${req.guestName} menambahkan lagu ke antrean!`, 'success');
+              const sTitle = req.songData?.title || 'a song';
+              const sArtist = req.songData?.artist ? ` ${ti('diBy')} ${req.songData.artist}` : '';
+              const { avatar: gAvatar } = getUserInfo(req.guestId, req.guestName || 'Friend');
+              showToast(`${ti('diPartyJustAdded', { name: req.guestName })} ${sTitle}${sArtist}`, 'success');
+              pushIslandAlertRef.current('', ti('diPartyJustAdded', { name: req.guestName }), `${sTitle}${sArtist}`, gAvatar);
               await (window as any).electronAPI.respondQueueRequest(req.id, 'consumed');
             }
           }
@@ -1860,14 +2189,16 @@ function App() {
         } catch (e) {
           console.error('Failed to sync presence', e);
         } finally {
-          isSyncingRef.current = false;
-          if (pendingSyncRef.current) {
-            pendingSyncRef.current = false;
-            syncPresence();
+          if (syncGenRef.current === myGen) {
+            isSyncingRef.current = false;
+            if (!cancelled && pendingSyncRef.current) {
+              pendingSyncRef.current = false;
+              syncPresence();
+            }
           }
         }
       } else {
-        isSyncingRef.current = false;
+        if (syncGenRef.current === myGen) isSyncingRef.current = false;
       }
     };
 
@@ -1908,6 +2239,11 @@ function App() {
     }
 
     return () => {
+      cancelled = true;
+      if (syncGenRef.current === myGen) {
+        isSyncingRef.current = false;
+        pendingSyncRef.current = false;
+      }
       if (syncPresenceRef.current === syncPresence) {
         syncPresenceRef.current = null;
       }
@@ -1953,6 +2289,30 @@ function App() {
   }, []);
   const [isLyricsOverlayOpen, setIsLyricsOverlayOpen] = useState(false);
   const [isLyricsOverlayLocked, setIsLyricsOverlayLocked] = useState(true);
+  const [isDynamicIslandOpen, setIsDynamicIslandOpen] = useState<boolean>(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('donpollo_settings') || '{}');
+      return Boolean(s?.dynamicIslandEnabled);
+    } catch {
+      return false;
+    }
+  });
+  const [islandAlert, setIslandAlert] = useState<{
+    id: number;
+    kicker: string;
+    title: string;
+    sub: string;
+    cover: string;
+    durationMs: number;
+  } | null>(null);
+  const islandAlertTimerRef = useRef<number | null>(null);
+
+  const pushIslandAlert = useCallback((kicker: string, title: string, sub: string, cover = '', durationMs = 5500) => {
+    setIslandAlert({ id: Date.now() + Math.random(), kicker, title, sub, cover, durationMs });
+    if (islandAlertTimerRef.current) window.clearTimeout(islandAlertTimerRef.current);
+    islandAlertTimerRef.current = window.setTimeout(() => setIslandAlert(null), durationMs);
+  }, []);
+  pushIslandAlertRef.current = pushIslandAlert;
   const [showWordLyricsEditor, setShowWordLyricsEditor] = useState(false);
   const [isLyricsQaAdmin, setIsLyricsQaAdmin] = useState(false);
   const [pendingLyricsQaCount, setPendingLyricsQaCount] = useState(0);
@@ -2085,6 +2445,9 @@ function App() {
   const playSessionIdRef = useRef<number>(0);
   const initialPlayHandlingRef = useRef<number>(0);
   const lastPausedAtRef = useRef<number>(0);
+  const pendingResumeTimeRef = useRef<number | null>(null);
+  const sessionRestoredForUserRef = useRef<string | null | undefined>(undefined);
+  const lastSessionSaveAtRef = useRef<number>(0);
   const audioContextRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
   const filtersRef = useRef<BiquadFilterNode[]>([]);
@@ -2313,9 +2676,19 @@ function App() {
   // ─── Persist Data ────────────────────────────────────────────
   const userRef = useRef(discordUser);
   userRef.current = discordUser;
+  const loadedUserIdRef = useRef<string | null | undefined>(undefined);
+
+  const safeSetStorage = (key: string, value: string) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch (err) {
+      console.warn(`localStorage write failed [${key}]:`, err);
+    }
+  };
 
   useEffect(() => {
-    const suffix = discordUser ? `_${discordUser.id}` : '';
+    const activeId = discordUser?.id || null;
+    const suffix = activeId ? `_${activeId}` : '';
 
     try {
       const hist = localStorage.getItem(`donpollo_history${suffix}`);
@@ -2327,16 +2700,12 @@ function App() {
       setLikedSongs(liked ? JSON.parse(liked) : []);
     } catch { setLikedSongs([]); }
 
-    // Immediately hydrate playlists from cache so user sees them without delay
+    // Immediately hydrate playlists from cache (always reset when switching to an account with no cache)
     try {
       const pl = localStorage.getItem(`donpollo_playlists${suffix}`);
-      if (pl) {
-        const parsed = JSON.parse(pl);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setPlaylists(parsed);
-        }
-      }
-    } catch { }
+      const parsed = pl ? JSON.parse(pl) : [];
+      setPlaylists(Array.isArray(parsed) ? parsed : []);
+    } catch { setPlaylists([]); }
 
     try {
       const fa = localStorage.getItem(`donpollo_followed_artists${suffix}`);
@@ -2348,26 +2717,35 @@ function App() {
       setSavedAlbums(sa ? JSON.parse(sa) : []);
     } catch { setSavedAlbums([]); }
 
-  }, [discordUser]);
+    loadedUserIdRef.current = activeId;
+  }, [discordUser?.id]);
 
   useEffect(() => {
-    const suffix = userRef.current ? `_${userRef.current.id}` : '';
-    localStorage.setItem(`donpollo_history${suffix}`, JSON.stringify(playHistory));
+    const activeId = userRef.current?.id || null;
+    if (loadedUserIdRef.current !== activeId) return;
+    const suffix = activeId ? `_${activeId}` : '';
+    safeSetStorage(`donpollo_history${suffix}`, JSON.stringify(playHistory));
   }, [playHistory]);
 
   useEffect(() => {
-    const suffix = userRef.current ? `_${userRef.current.id}` : '';
-    localStorage.setItem(`donpollo_playlists${suffix}`, JSON.stringify(playlists));
+    const activeId = userRef.current?.id || null;
+    if (loadedUserIdRef.current !== activeId) return;
+    const suffix = activeId ? `_${activeId}` : '';
+    safeSetStorage(`donpollo_playlists${suffix}`, JSON.stringify(playlists));
   }, [playlists]);
 
   useEffect(() => {
-    const suffix = userRef.current ? `_${userRef.current.id}` : '';
-    localStorage.setItem(`donpollo_liked${suffix}`, JSON.stringify(likedSongs));
+    const activeId = userRef.current?.id || null;
+    if (loadedUserIdRef.current !== activeId) return;
+    const suffix = activeId ? `_${activeId}` : '';
+    safeSetStorage(`donpollo_liked${suffix}`, JSON.stringify(likedSongs));
   }, [likedSongs]);
 
   useEffect(() => {
-    const suffix = userRef.current ? `_${userRef.current.id}` : '';
-    localStorage.setItem(`donpollo_followed_artists${suffix}`, JSON.stringify(followedArtists));
+    const activeId = userRef.current?.id || null;
+    if (loadedUserIdRef.current !== activeId) return;
+    const suffix = activeId ? `_${activeId}` : '';
+    safeSetStorage(`donpollo_followed_artists${suffix}`, JSON.stringify(followedArtists));
   }, [followedArtists]);
 
   // Backfill or upgrade avatar for followed artists once ArtistPage info/tracks load
@@ -2403,8 +2781,10 @@ function App() {
   }, [activeArtist, isArtistPodcast, artistOfficialInfo, artistAlbums, artistSongs]);
 
   useEffect(() => {
-    const suffix = userRef.current ? `_${userRef.current.id}` : '';
-    localStorage.setItem(`donpollo_saved_albums${suffix}`, JSON.stringify(savedAlbums));
+    const activeId = userRef.current?.id || null;
+    if (loadedUserIdRef.current !== activeId) return;
+    const suffix = activeId ? `_${activeId}` : '';
+    safeSetStorage(`donpollo_saved_albums${suffix}`, JSON.stringify(savedAlbums));
   }, [savedAlbums]);
 
   // --- Profile Syncing ---
@@ -2907,17 +3287,39 @@ function App() {
     }
   }, [settings.normalizeAudio]);
 
-  // ─── Crossfade Monitor ───
+  // ─── Crossfade Monitor (runs for both Host/solo AND Party Guests following Host's crossfade) ───
+  useEffect(() => {
+    return () => {
+      if (fadeIntervalsRef.current.out) {
+        clearInterval(fadeIntervalsRef.current.out);
+        fadeIntervalsRef.current.out = undefined;
+      }
+      if (fadeIntervalsRef.current.in) {
+        clearInterval(fadeIntervalsRef.current.in);
+        fadeIntervalsRef.current.in = undefined;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const interval = setInterval(() => {
       const audio = audioRef.current;
-      if (!audio || isGuest || isCrossfadingRef.current || loopMode === 'one') return;
+      if (!audio || audio.paused || isCrossfadingRef.current) return;
 
-      const hasNext = currentIndex < queue.length - 1 || (loopMode === 'all' && queue.length > 0);
+      const isPartyGuest = isGuest && Boolean(activePartyIdRef.current);
+      const effectiveLoopMode = isPartyGuest
+        ? (onlineUsersRef.current.find((u: any) => u.discordId === activePartyIdRef.current)?.currentSong?.loopMode || 'off')
+        : loopMode;
+      if (effectiveLoopMode === 'one') return;
+
+      const hasNext = currentIndex < queue.length - 1 || (effectiveLoopMode === 'all' && queue.length > 0);
       if (!hasNext) return;
 
-      const cfDurStr = localStorage.getItem('donpollo_crossfade');
-      const cfDuration = cfDurStr ? parseInt(cfDurStr) : 0;
+      // For Party Guests, read Host's synced crossfade from React state so personal localStorage is never overwritten
+      const cfDurRaw = isPartyGuest
+        ? (settingsRef.current?.crossfade ?? '0')
+        : (localStorage.getItem('donpollo_crossfade') ?? settingsRef.current?.crossfade ?? '0');
+      const cfDuration = parseInt(String(cfDurRaw), 10) || 0;
 
       if (cfDuration > 0 && audio.duration > 0 && audio.currentTime >= audio.duration - cfDuration) {
         isCrossfadingRef.current = true;
@@ -2935,6 +3337,7 @@ function App() {
             oldAudio.volume = 0;
             cleanupOldAudioIfTrimEnabled(oldAudio);
             clearInterval(fadeIntervalsRef.current.out);
+            fadeIntervalsRef.current.out = undefined;
             if (fadeAudioRef.current === oldAudio) fadeAudioRef.current = null;
             isCrossfadingRef.current = false;
           }
@@ -2954,6 +3357,7 @@ function App() {
             } else {
               newAudio.volume = targetVol;
               clearInterval(fadeIntervalsRef.current.in);
+              fadeIntervalsRef.current.in = undefined;
             }
           }, 100);
         } else {
@@ -2963,8 +3367,10 @@ function App() {
         handleNextRef.current(true);
       }
     }, 500);
-    return () => clearInterval(interval);
-  }, [isGuest, queue, currentIndex, volume, isMuted, loopMode, setupAudioListeners]);
+    return () => {
+      clearInterval(interval);
+    };
+  }, [isGuest, activePartyId, queue, currentIndex, volume, isMuted, loopMode, setupAudioListeners]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -2999,11 +3405,11 @@ function App() {
   useEffect(() => {
     if (isWidgetMode) {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {});
+        document.documentElement.requestFullscreen().catch(() => { });
       }
     } else {
       if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => { });
       }
     }
   }, [isWidgetMode]);
@@ -3140,12 +3546,28 @@ function App() {
     setCurrentIndex(-1);
     setLyricsData(null);
     setLyricsContributor(null);
+    if (discordUser && activePartyId === discordUser.id && (window as any).electronAPI?.deleteParty) {
+      (window as any).electronAPI.deleteParty(discordUser.id).catch?.(() => { });
+    }
     if (discordUser && (window as any).electronAPI?.notifyClosing) {
       (window as any).electronAPI.notifyClosing(discordUser.id);
     }
+    setIsGuest(false);
+    setActivePartyId(null);
+    setPopupPartyId(null);
+    setSavedPlaylists([]);
+    setFollowing([]);
+    setTotalListenSeconds(0);
     setDiscordUser(null);
+    const activeId = discordUser?.id || null;
+    const suffix = activeId ? `_${activeId}` : '';
     localStorage.removeItem('donpollo_user');
     localStorage.removeItem('donpollo_discord_token');
+    localStorage.removeItem('donpollo_session_token');
+    localStorage.removeItem(`donpollo_last_session${suffix}`);
+    pendingResumeTimeRef.current = null;
+    sessionRestoredForUserRef.current = undefined;
+    (window as any).electronAPI?.setSessionToken?.(null);
     setShowLogoutConfirm(false);
     setActivePage('home');
     showToast(t('toastLogout'), 'success');
@@ -3331,8 +3753,29 @@ function App() {
 
   const confirmKickAction = async () => {
     if (userToKick && discordUser) {
-      await (window as any).electronAPI.kickUser(discordUser.id, userToKick.id);
-      showToast(`${userToKick.name} ${t('hasBeenKicked') || 'has been kicked'}`, 'success');
+      const kickedId = userToKick.id;
+      const kickedName = userToKick.name;
+      recentlyKickedIdsRef.current.add(kickedId);
+      window.setTimeout(() => recentlyKickedIdsRef.current.delete(kickedId), 15000);
+      const kickedInfo = onlineUsersRef.current.find((u: any) => u.discordId === kickedId) || collabUserCacheRef.current[kickedId];
+      const kickedAvatar = kickedInfo?.avatarUrl || getDefaultDiscordAvatar(kickedId, kickedName);
+      // Broadcast structured event BEFORE clearing party_id so other guests receive "kicked" instead of "left"
+      try {
+        await (window as any).electronAPI?.sendPartyMessage?.({
+          partyId: discordUser.id,
+          senderId: discordUser.id,
+          senderName: discordUser.global_name || discordUser.username || 'Host',
+          senderAvatar: getDiscordAvatar(discordUser) || getDefaultDiscordAvatar(discordUser.id, discordUser.username),
+          type: 'party_event',
+          content: JSON.stringify({ event: 'kicked', userId: kickedId, name: kickedName, avatar: kickedAvatar }),
+        });
+      } catch { }
+      await (window as any).electronAPI.kickUser(discordUser.id, kickedId);
+      const rawLang = localStorage.getItem('donpollo_language');
+      const safeLang: Language = (rawLang === 'id' || rawLang === 'en' || rawLang === 'ja' || rawLang === 'ko') ? rawLang : 'id';
+      const ti = createTranslator(safeLang);
+      showToast(`${kickedName} ${t('hasBeenKicked') || 'has been kicked'}`, 'success');
+      pushIslandAlertRef.current('', ti('diPartyYouKickedTitle', { name: kickedName }), ti('diPartyYouKickedSub'), kickedAvatar, 5500);
       setUserToKick(null);
     }
   };
@@ -3383,7 +3826,7 @@ function App() {
           if (newSaved) setSavedPlaylists(newSaved);
         }
 
-        showToast(`"${sharedPlaylist.name}" ditambahkan ke library! 🎉`, 'success');
+        showToast(`"${sharedPlaylist.name}" ditambahkan ke library!`, 'success');
         setShowImportPlaylist(false);
         setImportPlaylistUrl('');
         navigate('playlist-detail', { playlistId: sharedPlaylist.id });
@@ -3559,8 +4002,10 @@ function App() {
           const user = await res.json();
           localStorage.setItem('donpollo_user', JSON.stringify(user));
           localStorage.setItem('donpollo_discord_token', token);
+          const sessionRes = await api.exchangeSessionToken?.(token);
+          if (sessionRes?.token) localStorage.setItem('donpollo_session_token', sessionRes.token);
           setDiscordUser(user);
-          showToast(`Selamat datang, ${user.global_name || user.username}! 🎉`, 'success');
+          showToast(`Selamat datang, ${user.global_name || user.username}!`, 'success');
         } catch (e) {
           showToast('Login gagal, coba lagi.', 'error');
         }
@@ -3977,6 +4422,8 @@ function App() {
   };
 
   const executePlay = async (inputSong: any, startTime?: number) => {
+    const sessionId = ++playSessionIdRef.current;
+    pendingResumeTimeRef.current = null;
     try {
       resetPlayTracker();
       let song = { ...inputSong };
@@ -3987,6 +4434,7 @@ function App() {
 
       // PODCAST STREAMING: If it's a podcast with direct audio stream URL, play directly without touching YouTube
       if (song.isPodcast && song.audioUrl) {
+        lyricsRequestIdRef.current += 1;
         const cleanSong = formatTrackLikeSpotify(song);
         cleanSong.isPodcast = true;
         cleanSong.audioUrl = song.audioUrl;
@@ -3998,6 +4446,7 @@ function App() {
         setDuration(cleanSong.duration || song.duration || 0);
         setIsPlaying(true);
         setLyricsData(null);
+        setPlainLyrics('');
         setLyricsContributor(null);
         setLyricsOffset(0);
 
@@ -4049,6 +4498,7 @@ function App() {
           let resData = (window as any).electronAPI
             ? await (window as any).electronAPI.fetchUrl(url)
             : await (await fetch(url)).json();
+          if (playSessionIdRef.current !== sessionId) return;
 
           if (typeof resData === 'string') {
             try { resData = JSON.parse(resData); } catch (e) { }
@@ -4153,6 +4603,7 @@ function App() {
 
         if ((window as any).electronAPI?.checkCache) {
           isCached = await (window as any).electronAPI.checkCache(song.id);
+          if (playSessionIdRef.current !== sessionId) return;
         }
 
         if ((window as any).electronAPI?.clearTempCache) {
@@ -4160,8 +4611,6 @@ function App() {
         }
 
         const cacheMode = settings.cacheMode || 'smart';
-        playSessionIdRef.current += 1;
-        const sessionId = playSessionIdRef.current;
 
         if (isCached && !forceStream) {
           audioRef.current.src = `donpollo-cache://${song.id}`;
@@ -4299,54 +4748,71 @@ function App() {
                 setCurrentIndex(idx);
               }
             }
+          } else if (syncingGuestSongIdRef.current === hs.id) {
+            // executePlay is still awaiting checkCache/src setup — don't race it with premature play()/pause()
+            return;
           } else {
             syncingGuestSongIdRef.current = null;
+            // If currentSong matches (e.g., restored via Resume Last Session) but <audio> has no loaded src yet, run executePlay
+            const audioEl = audioRef.current;
+            const hasLoadedSrc = Boolean(audioEl && (audioEl.currentSrc || audioEl.src));
+            if (hs.isPlaying && !hasLoadedSrc) {
+              syncingGuestSongIdRef.current = hs.id;
+              Promise.resolve(executePlay(hs, targetTime)).finally(() => {
+                if (syncingGuestSongIdRef.current === hs.id) {
+                  syncingGuestSongIdRef.current = null;
+                }
+              });
+              return;
+            }
             // If already playing the same song, check if we need to sync time or play/pause state
-            if (audioRef.current) {
-              if (hs.isPlaying && audioRef.current.paused) {
-                audioRef.current.play().catch(() => { });
+            if (audioEl) {
+              if (hs.isPlaying && audioEl.paused) {
+                audioEl.play().catch((err) => {
+                  if (err?.name === 'NotSupportedError' && syncingGuestSongIdRef.current !== hs.id) {
+                    syncingGuestSongIdRef.current = hs.id;
+                    Promise.resolve(executePlay(hs, targetTime)).finally(() => {
+                      if (syncingGuestSongIdRef.current === hs.id) {
+                        syncingGuestSongIdRef.current = null;
+                      }
+                    });
+                  }
+                });
                 setIsPlaying(true);
-              } else if (!hs.isPlaying && !audioRef.current.paused) {
-                audioRef.current.pause();
+              } else if (!hs.isPlaying && !audioEl.paused) {
+                audioEl.pause();
                 setIsPlaying(false);
               } else {
                 setIsPlaying(Boolean(hs.isPlaying));
               }
 
               if (hs.isPlaying) {
-                const diff = audioRef.current.currentTime - targetTime;
+                const diff = audioEl.currentTime - targetTime;
                 const absDiff = Math.abs(diff);
 
-                if (absDiff > 2.0) {
+                if (absDiff > 5.0) {
                   setPartySyncStatus('syncing');
-                  // Large desync (> 2s, e.g. host scrubbed, initial seek, or network jump): hard seek
-                  audioRef.current.currentTime = targetTime;
-                  audioRef.current.playbackRate = 1.0;
-                } else if (absDiff > 0.15) {
-                  setPartySyncStatus(absDiff > 0.35 ? 'syncing' : 'synced');
-                  // Smooth micro-sync (Spotify/Discord style):
-                  // Dynamically nudge playback rate slightly without audible pitch change or stuttering
-                  if (diff > 0) {
-                    // Guest is ahead of host: slow down slightly by 4% to let host catch up
-                    audioRef.current.playbackRate = 0.96;
-                  } else {
-                    // Guest is behind host: speed up slightly by 4% to catch up with host
-                    audioRef.current.playbackRate = 1.04;
-                  }
+                  // Large desync (> 5s, e.g. host scrubbed or network stall): hard seek
+                  audioEl.currentTime = targetTime;
+                  audioEl.playbackRate = 1.0;
+                } else if (absDiff > 1.8) {
+                  setPartySyncStatus('syncing');
+                  // Gentle catch-up only when noticeably off (> 1.8s); manual resync handles tight sync
+                  audioEl.playbackRate = diff > 0 ? 0.97 : 1.03;
                 } else {
                   setPartySyncStatus('synced');
-                  // Within 150ms: in tight phase lockstep!
-                  if (audioRef.current.playbackRate !== 1.0) {
-                    audioRef.current.playbackRate = 1.0;
+                  // Within 1.8s: leave playback completely untouched so audio never warbles
+                  if (audioEl.playbackRate !== 1.0) {
+                    audioEl.playbackRate = 1.0;
                   }
                 }
               } else {
                 setPartySyncStatus('synced');
-                if (audioRef.current.playbackRate !== 1.0) {
-                  audioRef.current.playbackRate = 1.0;
+                if (audioEl.playbackRate !== 1.0) {
+                  audioEl.playbackRate = 1.0;
                 }
-                if (Math.abs(audioRef.current.currentTime - targetTime) > 1.5) {
-                  audioRef.current.currentTime = targetTime;
+                if (Math.abs(audioEl.currentTime - targetTime) > 2.5) {
+                  audioEl.currentTime = targetTime;
                   setProgress(targetTime);
                 }
               }
@@ -4605,9 +5071,14 @@ function App() {
     if (!api) return;
     const unsubState = api.onLyricsOverlayState?.((isOpen: boolean) => setIsLyricsOverlayOpen(isOpen));
     const unsubLock = api.onLyricsOverlayLockState?.((locked: boolean) => setIsLyricsOverlayLocked(locked));
+    const unsubIsland = api.onDynamicIslandState?.((isOpen: boolean) => setIsDynamicIslandOpen(isOpen));
+    if (settings.dynamicIslandEnabled && api.setDynamicIslandEnabled) {
+      api.setDynamicIslandEnabled(true);
+    }
     return () => {
       unsubState?.();
       unsubLock?.();
+      unsubIsland?.();
     };
   }, []);
 
@@ -4668,6 +5139,518 @@ function App() {
     }
   }, [isLyricsOverlayOpen, currentSong?.id, activeOverlayLyricIdx, lyricsData, showRomanized, isPlaying, plainLyrics, duration, lyricsOffset, settings.fontFamily]);
 
+  // ─── DonPollo Island (Dynamic Island) live sync & remote controls ───
+  const islandActionRef = useRef<(payload: any) => void>(() => { });
+  islandActionRef.current = (payload: any) => {
+    const action = payload?.action;
+    const resolveIslandSong = (data: any) => {
+      if (!data) return null;
+      if (data.source === 'queue' && Number.isInteger(Number(data.index))) {
+        return queueRef.current[Number(data.index)] || data.song || null;
+      }
+      if (data.source === 'playlist' && data.playlistId && Number.isInteger(Number(data.index))) {
+        if (data.playlistId === '__liked__') return likedSongs[Number(data.index)] || data.song || null;
+        const pl = [...playlists, ...madeForYouPlaylists].find((p) => p.id === String(data.playlistId));
+        return pl?.songs?.[Number(data.index)] || data.song || null;
+      }
+      return data.song || data || null;
+    };
+
+    if (action === 'request-full-sync') {
+      setIslandSyncNonce((n) => n + 1);
+      return;
+    }
+
+    if (action === 'play') {
+      if (!isGuestPartyRef.current) togglePlayRef.current?.();
+    } else if (action === 'prev') {
+      if (!isGuestPartyRef.current) handlePrevRef.current?.();
+    } else if (action === 'next') {
+      if (!isGuestPartyRef.current) handleNextRef.current?.();
+    } else if (action === 'seek') {
+      if (isGuestPartyRef.current || !audioRef.current) return;
+      const targetSec = Number(payload?.data);
+      if (Number.isFinite(targetSec)) {
+        const maxDur = Number.isFinite(audioRef.current.duration) && audioRef.current.duration > 0 ? audioRef.current.duration : targetSec;
+        const clamped = Math.max(0, Math.min(targetSec, maxDur));
+        audioRef.current.currentTime = clamped;
+        setProgress(clamped);
+        onHostSeekRef.current?.();
+      }
+    } else if (action === 'like') {
+      if (currentSongRef.current) toggleLike(currentSongRef.current);
+    } else if (action === 'toggle-like-song') {
+      const song = resolveIslandSong(payload?.data);
+      if (song) toggleLike(song);
+    } else if (action === 'quick-play' && payload?.data) {
+      if (isGuestPartyRef.current) {
+        showToast(t('listenAlong'), 'error');
+        return;
+      }
+      playSingleSong(payload.data);
+    } else if (action === 'play-next-song' && payload?.data) {
+      if (isGuestPartyRef.current) {
+        showToast(t('listenAlong'), 'error');
+        return;
+      }
+      const rawSong = resolveIslandSong(payload.data);
+      if (!rawSong) return;
+      const augSong = augmentSongWithUser(formatTrackLikeSpotify(rawSong) || rawSong);
+      const q = queueRef.current;
+      const insertAt = currentIndex >= 0 ? Math.min(currentIndex + 1, q.length) : 0;
+      const newQ = [...q];
+      newQ.splice(insertAt, 0, augSong);
+      queueRef.current = newQ;
+      setQueue(newQ);
+      if (isShuffled) setOriginalQueue((prev) => [...prev, augSong]);
+      else setOriginalQueue(newQ);
+      if (currentIndex === -1) {
+        setCurrentIndex(0);
+        executePlay(augSong);
+      } else {
+        showToast(t('toastPlayNext'));
+      }
+    } else if (action === 'play-queue-index') {
+      if (isGuestPartyRef.current) return;
+      const idx = Number(payload?.data);
+      const q = queueRef.current;
+      if (Number.isInteger(idx) && idx >= 0 && idx < q.length) {
+        setCurrentIndex(idx);
+        executePlay(q[idx]);
+      }
+    } else if (action === 'remove-queue-item') {
+      if (isGuestPartyRef.current) return;
+      const q = queueRef.current;
+      const raw = payload?.data;
+      const isObj = raw && typeof raw === 'object';
+      const requestedIdx = Number(isObj ? raw.index : raw);
+      const matchSong = (s: any) => {
+        if (!s || !isObj) return true;
+        if (raw.id && s.id) return String(s.id) === String(raw.id);
+        return (s.title || '') === (raw.title || '') && (s.artist || '') === (raw.artist || '');
+      };
+      let idx = -1;
+      if (Number.isInteger(requestedIdx) && requestedIdx >= 0 && requestedIdx < q.length && matchSong(q[requestedIdx])) {
+        idx = requestedIdx;
+      } else if (isObj) {
+        idx = q.findIndex((s, i) => i !== currentIndex && matchSong(s));
+      }
+      if (idx < 0 || idx >= q.length || (currentIndex >= 0 && idx === currentIndex)) return;
+      const [removed] = [q[idx]];
+      const newQ = [...q];
+      newQ.splice(idx, 1);
+      queueRef.current = newQ;
+      setQueue(newQ);
+      if (isShuffled) {
+        setOriginalQueue((prev) => {
+          const origIdx = prev.findIndex((s) => s === removed || (removed?.id && s?.id === removed.id) || (s?.title === removed?.title && s?.artist === removed?.artist));
+          if (origIdx === -1) return prev;
+          const nextOrig = [...prev];
+          nextOrig.splice(origIdx, 1);
+          return nextOrig;
+        });
+      } else {
+        setOriginalQueue(newQ);
+      }
+      if (idx < currentIndex) setCurrentIndex((prev) => Math.max(0, prev - 1));
+    } else if (action === 'move-queue-item' && payload?.data) {
+      if (isGuestPartyRef.current) return;
+      const from = Number(payload.data.from);
+      const to = Number(payload.data.to);
+      const q = queueRef.current;
+      const minEditable = currentIndex >= 0 ? currentIndex + 1 : 0;
+      if (
+        !Number.isInteger(from) || !Number.isInteger(to) ||
+        from === to || from < minEditable || to < minEditable ||
+        from >= q.length || to >= q.length
+      ) return;
+      const newQ = [...q];
+      const [moved] = newQ.splice(from, 1);
+      newQ.splice(to, 0, moved);
+      queueRef.current = newQ;
+      setQueue(newQ);
+      if (!isShuffled) setOriginalQueue(newQ);
+    } else if (action === 'play-next-queue-item') {
+      if (isGuestPartyRef.current) return;
+      const from = Number(payload?.data);
+      const q = queueRef.current;
+      const target = currentIndex >= 0 ? currentIndex + 1 : 0;
+      if (!Number.isInteger(from) || from <= target || from >= q.length) return;
+      const newQ = [...q];
+      const [moved] = newQ.splice(from, 1);
+      newQ.splice(target, 0, moved);
+      queueRef.current = newQ;
+      setQueue(newQ);
+      if (!isShuffled) setOriginalQueue(newQ);
+      showToast(t('toastPlayNext'));
+    } else if (action === 'repeat-queue-item') {
+      const idx = Number(payload?.data);
+      const q = queueRef.current;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= q.length) return;
+      const targetSong = q[idx];
+      if (isGuestPartyRef.current && activePartyIdRef.current) {
+        (window as any).electronAPI?.sendQueueRequest?.(
+          activePartyIdRef.current,
+          discordUserRef.current?.id,
+          discordUserRef.current?.global_name || discordUserRef.current?.username,
+          targetSong
+        );
+        showToast(t('toastRepeatOneMore'), 'success');
+        return;
+      }
+      const repeatedSong = { ...augmentSongWithUser(targetSong), isAutoplay: false };
+      const newQ = [...q];
+      newQ.splice(Math.min(idx + 1, newQ.length), 0, repeatedSong);
+      queueRef.current = newQ;
+      setQueue(newQ);
+      if (isShuffled) setOriginalQueue((prev) => [...prev, repeatedSong]);
+      else setOriginalQueue(newQ);
+      if (!isGuest && discordUser && activePartyId === discordUser.id) {
+        setTimeout(() => syncPresenceRef.current?.(), 0);
+      }
+      showToast(t('toastRepeatOneMore'));
+    } else if (action === 'clear-queue') {
+      if (isGuestPartyRef.current) return;
+      if (currentSongRef.current) {
+        const cur = currentSongRef.current;
+        queueRef.current = [cur];
+        setQueue([cur]);
+        setOriginalQueue([cur]);
+        setCurrentIndex(0);
+      } else {
+        queueRef.current = [];
+        setQueue([]);
+        setOriginalQueue([]);
+        setCurrentIndex(-1);
+      }
+      showToast(t('toastQueueCleared') || 'Queue cleared', 'success');
+    } else if (action === 'shuffle') {
+      if (!isGuestPartyRef.current) toggleShuffle();
+    } else if (action === 'loop') {
+      if (!isGuestPartyRef.current) toggleLoopMode();
+    } else if (action === 'mute') {
+      setIsMuted((prev) => !prev);
+    } else if (action === 'volume') {
+      const nextV = Number(payload?.data);
+      if (Number.isFinite(nextV)) {
+        const clamped = Math.max(0, Math.min(1, nextV));
+        setVolume(clamped);
+        if (clamped > 0 && isMuted) setIsMuted(false);
+      }
+    } else if (action === 'play-playlist' && payload?.data) {
+      if (isGuestPartyRef.current) return;
+      const plId = String(payload.data);
+      if (plId === '__liked__') {
+        if (likedSongs.length > 0) startPlayingFromList(likedSongs, 0);
+        return;
+      }
+      const all = [...playlists, ...madeForYouPlaylists];
+      const pl = all.find((p) => p.id === plId);
+      if (pl && Array.isArray(pl.songs) && pl.songs.length > 0) {
+        startPlayingFromList(pl.songs, 0);
+      } else if (pl && (pl as any).isTemporary) {
+        playMadeForYouPlaylist(pl);
+      }
+    } else if (action === 'shuffle-play-playlist' && payload?.data) {
+      if (isGuestPartyRef.current) return;
+      const shuffleFisherYates = <T,>(arr: T[]): T[] => {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      };
+      const plId = String(payload.data);
+      const pl = plId === '__liked__'
+        ? null
+        : [...playlists, ...madeForYouPlaylists].find((p) => p.id === plId) || null;
+      const source = plId === '__liked__' ? likedSongs : (pl?.songs || []);
+      if (source.length > 0) {
+        startPlayingFromList(shuffleFisherYates(source), 0);
+      } else if (pl && (pl as any).isTemporary) {
+        (async () => {
+          const rawTracks = await generateOrGetMixTracks(pl);
+          const tracks = deduplicateTracks(rawTracks, 4, 50);
+          if (!isGuestPartyRef.current && tracks.length > 0) {
+            startPlayingFromList(shuffleFisherYates(tracks), 0);
+          }
+        })();
+      }
+    } else if (action === 'play-playlist-track' && payload?.data) {
+      if (isGuestPartyRef.current) return;
+      const { playlistId, index } = payload.data;
+      const song = playlistId === '__liked__'
+        ? likedSongs[index]
+        : [...playlists, ...madeForYouPlaylists].find((p) => p.id === playlistId)?.songs?.[index];
+      if (song) {
+        playSingleSong(formatTrackLikeSpotify(song) || song);
+      }
+    } else if (action === 'open-playlist-in-app' && payload?.data) {
+      const plId = String(payload.data);
+      if (plId === '__liked__') {
+        navigate('library');
+      } else {
+        setActivePlaylistId(plId);
+        navigate('playlist-detail', { playlistId: plId });
+      }
+    } else if (action === 'open-artist-in-app' && payload?.data) {
+      const song = resolveIslandSong(payload.data);
+      const rawArtist = String(payload.data.artist || song?.artist || '').trim();
+      if (!rawArtist || /^unknown(\s+artist)?$/i.test(rawArtist)) return;
+      const primaryArtist = rawArtist.split(/\s*,\s*/)[0]?.trim() || rawArtist;
+      if (song?.isPodcast) {
+        openArtistPage(`${rawArtist} ${song.title}__podcast__`, song.podcastId || song.id, song.feedUrl);
+      } else {
+        openArtistPage(primaryArtist);
+      }
+    } else if (action === 'quick-queue' && payload?.data) {
+      const rawSong = resolveIslandSong(payload.data);
+      if (!rawSong) return;
+      const aug = augmentSongWithUser(formatTrackLikeSpotify(rawSong) || rawSong);
+      if (isGuestPartyRef.current && activePartyIdRef.current) {
+        (window as any).electronAPI?.sendQueueRequest?.(
+          activePartyIdRef.current,
+          discordUserRef.current?.id,
+          discordUserRef.current?.global_name || discordUserRef.current?.username,
+          aug
+        );
+        showToast(t('toastAddedToQueue'), 'success');
+      } else {
+        const nextQ = [...queueRef.current, aug];
+        queueRef.current = nextQ;
+        setQueue(nextQ);
+        setOriginalQueue(prev => [...prev, aug]);
+        if (currentIndex === -1) {
+          setCurrentIndex(0);
+          executePlay(aug);
+        } else {
+          showToast(t('toastAddedToQueue'), 'success');
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    const api = (window as any).electronAPI;
+    if (!api?.onDynamicIslandAction) return;
+    return api.onDynamicIslandAction((payload: any) => islandActionRef.current(payload));
+  }, []);
+
+  const hasGreetedIslandRef = useRef(false);
+  const languageRef = useRef<Language>(language);
+  languageRef.current = language;
+
+  // Welcome greeting peek once per app launch when DonPollo Island is already enabled
+  useEffect(() => {
+    if (!settings.dynamicIslandEnabled || !isDynamicIslandOpen || hasGreetedIslandRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (hasGreetedIslandRef.current) return;
+      hasGreetedIslandRef.current = true;
+      const h = new Date().getHours();
+      const lang = languageRef.current || (localStorage.getItem('donpollo_language') as Language) || 'id';
+      let greeting = 'Selamat Malam';
+      if (lang === 'en') {
+        greeting = h >= 5 && h < 12 ? 'Good Morning' : h >= 12 && h < 17 ? 'Good Afternoon' : h >= 17 && h < 21 ? 'Good Evening' : 'Good Night';
+      } else if (lang === 'ja') {
+        greeting = h >= 5 && h < 11 ? 'おはようございます' : h >= 11 && h < 18 ? 'こんにちは' : 'こんばんは';
+      } else if (lang === 'ko') {
+        greeting = h >= 5 && h < 12 ? '좋은 아침이에요' : h >= 12 && h < 18 ? '좋은 오후예요' : h >= 18 && h < 22 ? '좋은 저녁이에요' : '편안한 밤이에요';
+      } else {
+        greeting = h >= 5 && h < 11 ? 'Selamat Pagi' : h >= 11 && h < 15 ? 'Selamat Siang' : h >= 15 && h < 18 ? 'Selamat Sore' : 'Selamat Malam';
+      }
+      const user = discordUserRef.current;
+      const displayName = user?.global_name || user?.username || '';
+      const title = displayName ? `${greeting}, ${displayName}` : greeting;
+      const sub =
+        lang === 'en' ? 'Welcome back to Don Pollo Music'
+          : lang === 'ja' ? 'Don Pollo Music へようこそ'
+            : lang === 'ko' ? 'Don Pollo Music에 오신 것을 환영합니다'
+              : 'Selamat datang kembali';
+      const avatar = user
+        ? (getDiscordAvatar(user) || getDefaultDiscordAvatar(user.id, displayName || 'User'))
+        : 'https://donpollobot.vercel.app/donpollo-icon.jpg';
+      pushIslandAlert('Don Pollo Music', title, sub, avatar, 6800);
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [settings.dynamicIslandEnabled, isDynamicIslandOpen, pushIslandAlert]);
+
+  // Precomputed O(1) liked lookup for Dynamic Island serialization
+  const [islandSyncNonce, setIslandSyncNonce] = useState(0);
+  const [islandTourNonce, setIslandTourNonce] = useState(0);
+  const likedLookup = useMemo(() => {
+    const ids = new Set<string>();
+    const keys = new Set<string>();
+    for (const s of likedSongs) {
+      if (s?.id) ids.add(String(s.id));
+      if (s?.title && s?.artist) keys.add(`${s.title}::${s.artist}`);
+    }
+    return { ids, keys };
+  }, [likedSongs]);
+
+  const isLikedFast = (s: any) => {
+    if (!s) return false;
+    if (s.id && likedLookup.ids.has(String(s.id))) return true;
+    return Boolean(s.title && s.artist && likedLookup.keys.has(`${s.title}::${s.artist}`));
+  };
+
+  // Heavy Dynamic Island sync: queue & playlists only when collections actually change
+  const isInIslandParty = Boolean(activePartyId || (discordUser && onlineUsers.some((u) => u.partyId === discordUser.id)));
+  useEffect(() => {
+    if (!isDynamicIslandOpen) return;
+    const api = (window as any).electronAPI;
+    if (!api?.syncDynamicIsland) return;
+
+    const timer = window.setTimeout(() => {
+      const start = Math.max(0, currentIndex);
+      const hostId = isGuest ? activePartyId : discordUser?.id;
+      const hostUser = hostId ? onlineUsersRef.current.find((u: any) => u.discordId === hostId) : null;
+      const upcomingQueue = queue
+        .slice(start, start + 40)
+        .map((s, offset) => {
+          let addedByName: string | undefined;
+          let addedByAvatar: string | undefined;
+          if (isInIslandParty && s && !s.isAutoplay) {
+            const rawReqName = s.addedBy?.name || s.addedBy?.username;
+            const validReqName = rawReqName && rawReqName !== 'undefined' && rawReqName !== 'null' ? rawReqName : '';
+            const requesterName = validReqName || hostUser?.username || (discordUser && !isGuest ? (discordUser.global_name || discordUser.username) : '') || 'Host';
+            const requesterId = s.addedBy?.id || hostId || undefined;
+            const requesterAvatar =
+              s.addedBy?.avatarUrl ||
+              s.addedBy?.avatar ||
+              hostUser?.avatarUrl ||
+              (requesterId ? getDefaultDiscordAvatar(requesterId, requesterName) : getDefaultDiscordAvatar(undefined, requesterName));
+            addedByName = requesterName;
+            addedByAvatar = requesterAvatar;
+          }
+          return {
+            queueIndex: start + offset,
+            id: s?.id || null,
+            title: s?.title || '',
+            artist: s?.artist || '',
+            cover: s ? (getCleanThumbnail(s.thumbnail) || getHighResImage(s.cover)) : '',
+            duration: Number(s?.duration || 0),
+            isCurrent: currentIndex >= 0 && start + offset === currentIndex,
+            isAutoplay: Boolean(s?.isAutoplay),
+            isLiked: isLikedFast(s),
+            isPodcast: Boolean(s?.isPodcast),
+            addedByName,
+            addedByAvatar,
+          };
+        });
+
+      const compactSongList = (list: any[]) =>
+        (Array.isArray(list) ? list : []).slice(0, 120).map((s: any, idx: number) => ({
+          index: idx,
+          id: s?.id || null,
+          title: s?.title || '',
+          artist: s?.artist || '',
+          cover: s ? (getCleanThumbnail(s.thumbnail) || getHighResImage(s.cover)) : '',
+          duration: Number(s?.duration || 0),
+          isLiked: isLikedFast(s),
+          isPodcast: Boolean(s?.isPodcast),
+        }));
+
+      const myId = discordUser?.id || '';
+      const likedEntry = {
+        id: '__liked__',
+        name: t('likedSongs') || 'Liked Songs',
+        cover: likedSongs[0] ? (getCleanThumbnail(likedSongs[0].thumbnail) || getHighResImage(likedSongs[0].cover)) : '',
+        songCount: likedSongs.length,
+        canEdit: true,
+        canDelete: false,
+        isLiked: true,
+        songs: compactSongList(likedSongs),
+      };
+
+      const islandPlaylists = [
+        likedEntry,
+        ...playlists.slice(0, 20).map((pl) => {
+          const isOwner = !pl.discordId || pl.discordId === myId;
+          const isCollab = Boolean(myId && pl.collaborators?.includes(myId));
+          return {
+            id: pl.id,
+            name: pl.name,
+            cover: pl.avatar || (pl.songs?.[0] ? (getCleanThumbnail(pl.songs[0].thumbnail) || getHighResImage(pl.songs[0].cover)) : ''),
+            songCount: Array.isArray(pl.songs) ? pl.songs.length : 0,
+            canEdit: Boolean((isOwner || isCollab) && !(pl as any).isTemporary),
+            canDelete: Boolean(isOwner && !(pl as any).isTemporary),
+            songs: compactSongList(pl.songs || []),
+          };
+        }),
+        ...madeForYouPlaylists.slice(0, 6).map((pl) => ({
+          id: pl.id,
+          name: pl.name,
+          cover: pl.avatar || (pl.songs?.[0] ? (getCleanThumbnail(pl.songs[0].thumbnail) || getHighResImage(pl.songs[0].cover)) : ''),
+          songCount: Array.isArray(pl.songs) ? pl.songs.length : 0,
+          canEdit: false,
+          canDelete: false,
+          songs: compactSongList(pl.songs || []),
+        })),
+      ];
+
+      api.syncDynamicIsland({
+        queue: upcomingQueue,
+        playlists: islandPlaylists,
+      });
+    }, 80);
+
+    return () => window.clearTimeout(timer);
+  }, [isDynamicIslandOpen, isInIslandParty, isGuest, activePartyId, likedSongs, likedLookup, queue, currentIndex, playlists, madeForYouPlaylists, discordUser?.id, language, islandSyncNonce]);
+
+  // Resolve live computed accent color when theme/accent changes (never blocked by backgrounded rAF)
+  const [islandAccentColor, setIslandAccentColor] = useState<string>(() => settings.accentColor || '#5865f2');
+  useEffect(() => {
+    const readAccent = () => {
+      const appRoot = document.querySelector('.app-layout') || document.documentElement;
+      const computedAccent = getComputedStyle(appRoot).getPropertyValue('--accent-primary').trim();
+      const activeTheme = settings.theme || 'default';
+      const next = activeTheme === 'default'
+        ? (settings.accentColor || computedAccent || '#5865f2')
+        : (computedAccent || settings.accentColor || '');
+      setIslandAccentColor(next);
+    };
+    const timer = window.setTimeout(readAccent, 24);
+    return () => window.clearTimeout(timer);
+  }, [settings.theme, settings.accentColor]);
+
+  // Lightweight Dynamic Island sync: playback state & theme only (~300 bytes, synchronous so Play/Pause updates even when main window is behind another app)
+  useEffect(() => {
+    if (!isDynamicIslandOpen) return;
+    const api = (window as any).electronAPI;
+    if (!api?.syncDynamicIsland) return;
+
+    const roundedProgress = Math.floor(progress * 2) / 2;
+
+    api.syncDynamicIsland({
+      songId: currentSong?.id || null,
+      title: currentSong?.title || 'Don Pollo Music',
+      artist: currentSong?.artist || '',
+      cover: currentSong ? (getCleanThumbnail(currentSong.thumbnail) || getHighResImage(currentSong.cover)) : '',
+      isPlaying,
+      progress: roundedProgress,
+      duration,
+      isLiked: currentSong ? isLikedFast(currentSong) : false,
+      isShuffled,
+      loopMode,
+      volume,
+      isMuted,
+      theme: settings.theme || 'default',
+      accentColor: islandAccentColor,
+      isGuestParty: Boolean(isGuest && activePartyId),
+      fontFamily: settings.fontFamily || 'Inter',
+      islandMode: settings.dynamicIslandMode || 'auto-hide',
+      language,
+      alertId: islandAlert ? islandAlert.id : null,
+      alertKicker: islandAlert ? islandAlert.kicker : null,
+      alertText: islandAlert ? islandAlert.title : null,
+      alertSub: islandAlert ? islandAlert.sub : null,
+      alertCover: islandAlert ? islandAlert.cover : null,
+      alertDuration: islandAlert ? islandAlert.durationMs : null,
+      tourTrigger: islandTourNonce || null,
+    });
+  }, [isDynamicIslandOpen, currentSong, isPlaying, Math.floor(progress * 2), duration, likedLookup, isShuffled, loopMode, volume, isMuted, settings.theme, islandAccentColor, settings.fontFamily, settings.dynamicIslandMode, language, isGuest, activePartyId, islandAlert, islandSyncNonce, islandTourNonce]);
+
   const onHostSeekRef = useRef<(() => void) | null>(null);
   onHostSeekRef.current = () => {
     if (!isGuestPartyRef.current && discordUserRef.current && activePartyIdRef.current === discordUserRef.current.id) {
@@ -4724,7 +5707,11 @@ function App() {
     try {
       let candidates: any[] = [];
       if (isOffline) {
-        const pool = [...(downloadedSongs || [])].sort(() => Math.random() - 0.5);
+        const pool = [...(downloadedSongs || [])];
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
         candidates = filterCandidates(pool);
       } else {
         if (seedSong.id) {
@@ -4845,10 +5832,13 @@ function App() {
         executePlay(queue[0]);
       } else if (!isPartyGuest && settingsRef.current?.autoplay !== false && currentSongRef.current && !currentSongRef.current.isPodcast && homeMode !== 'podcast') {
         // Fallback jika user klik Next sebelum pre-fetch Autoplay selesai
+        const seedSession = playSessionIdRef.current;
+        const baseLen = queueRef.current.length;
         const added = await fetchAutoplayTracks(currentSongRef.current);
+        if (playSessionIdRef.current !== seedSession || isGuestPartyRef.current) return;
         if (added.length > 0) {
-          const nextIdx = queueRef.current.length;
-          setCurrentIndex(nextIdx);
+          const foundIdx = queueRef.current.findIndex(s => s?.id && added[0]?.id && s.id === added[0].id);
+          setCurrentIndex(foundIdx !== -1 ? foundIdx : baseLen);
           executePlay(added[0]);
         } else {
           setIsPlaying(false);
@@ -4919,6 +5909,106 @@ function App() {
 
   executePlayRef.current = executePlay;
 
+  // ─── Resume Last Session (#3): restore paused queue/track/timestamp on reopen ───
+  const buildLastSessionKey = (uid: string | null) => `donpollo_last_session${uid ? `_${uid}` : ''}`;
+
+  const saveLastSession = useCallback((overrideTime?: number) => {
+    if (isGuestPartyRef.current) return;
+    const song = currentSongRef.current;
+    const q = queueRef.current;
+    if (!song || !Array.isArray(q) || q.length === 0) return;
+    const activeId = userRef.current?.id || null;
+    const safeQueue = q.slice(0, 150).map((item: any) => ({
+      id: item?.id ?? null,
+      title: item?.title || '',
+      artist: item?.artist || '',
+      album: item?.album || '',
+      cover: item?.cover || '',
+      thumbnail: item?.thumbnail || '',
+      duration: typeof item?.duration === 'number' ? item.duration : 0,
+      isPodcast: Boolean(item?.isPodcast),
+      audioUrl: item?.audioUrl || undefined,
+      feedUrl: item?.feedUrl || undefined,
+      podcastId: item?.podcastId || undefined,
+    }));
+    const rawTime = overrideTime !== undefined
+      ? overrideTime
+      : (pendingResumeTimeRef.current !== null ? pendingResumeTimeRef.current : (audioRef.current?.currentTime || 0));
+    const currentTime = Number.isFinite(rawTime) && rawTime > 0 ? Math.floor(rawTime) : 0;
+    const payload = {
+      currentSong: {
+        id: song?.id ?? null,
+        title: song?.title || '',
+        artist: song?.artist || '',
+        album: song?.album || '',
+        cover: song?.cover || '',
+        thumbnail: song?.thumbnail || '',
+        duration: typeof song?.duration === 'number' ? song.duration : 0,
+        isPodcast: Boolean(song?.isPodcast),
+        audioUrl: song?.audioUrl || undefined,
+        feedUrl: song?.feedUrl || undefined,
+        podcastId: song?.podcastId || undefined,
+      },
+      queue: safeQueue,
+      currentIndex: Math.max(0, Math.min(safeQueue.length - 1, currentIndex >= 0 ? currentIndex : 0)),
+      currentTime,
+      loopMode,
+      isShuffled,
+      savedAt: Date.now(),
+    };
+    safeSetStorage(buildLastSessionKey(activeId), JSON.stringify(payload));
+  }, [currentIndex, loopMode, isShuffled]);
+
+  // Restore once per active user when nothing is currently playing
+  useEffect(() => {
+    const activeId = discordUser?.id || null;
+    if (sessionRestoredForUserRef.current === activeId) return;
+    sessionRestoredForUserRef.current = activeId;
+    if (isGuestPartyRef.current || currentSongRef.current) return;
+    try {
+      const raw = localStorage.getItem(buildLastSessionKey(activeId));
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved?.currentSong || !Array.isArray(saved.queue) || saved.queue.length === 0) return;
+      const idx = Math.max(0, Math.min(saved.queue.length - 1, Number(saved.currentIndex) || 0));
+      setQueue(saved.queue);
+      setOriginalQueue(saved.queue);
+      setCurrentIndex(idx);
+      currentSongRef.current = saved.currentSong;
+      setCurrentSong(saved.currentSong);
+      setDuration(saved.currentSong.duration || 0);
+      if (saved.loopMode === 'off' || saved.loopMode === 'all' || saved.loopMode === 'one') {
+        setLoopMode(saved.loopMode);
+      }
+      if (typeof saved.isShuffled === 'boolean') {
+        setIsShuffled(saved.isShuffled);
+      }
+      const savedSec = Number(saved.currentTime) || 0;
+      const clampedSec = saved.currentSong.duration > 0
+        ? Math.min(savedSec, Math.max(0, saved.currentSong.duration - 2))
+        : savedSec;
+      pendingResumeTimeRef.current = clampedSec > 0 ? clampedSec : 0;
+      setProgress(clampedSec > 0 ? clampedSec : 0);
+      setIsPlaying(false);
+    } catch { }
+  }, [discordUser?.id]);
+
+  // Throttled save during playback (every 5s) + immediate save on pause / queue / unload
+  useEffect(() => {
+    if (!currentSong || isGuest) return;
+    const now = Date.now();
+    if (now - lastSessionSaveAtRef.current >= 5000 || !isPlaying) {
+      lastSessionSaveAtRef.current = now;
+      saveLastSession(progress);
+    }
+  }, [currentSong, queue.length, currentIndex, isPlaying, progress, loopMode, isShuffled, isGuest, saveLastSession]);
+
+  useEffect(() => {
+    const onUnload = () => saveLastSession();
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [saveLastSession]);
+
   const togglePlay = () => {
     if (isGuest && activePartyId) return;
     if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
@@ -4928,8 +6018,17 @@ function App() {
       if (isPlaying) {
         audioRef.current.pause();
         lastPausedAtRef.current = Date.now();
+        saveLastSession(audioRef.current.currentTime);
         if (fadeAudioRef.current) fadeAudioRef.current.pause();
       } else {
+        // Restored session (no audio src loaded yet): seamlessly resolve & seek to saved timestamp
+        const hasLoadedSrc = Boolean(audioRef.current.currentSrc || audioRef.current.getAttribute('src'));
+        if (!hasLoadedSrc && currentSongRef.current) {
+          const resumeAt = pendingResumeTimeRef.current ?? 0;
+          pendingResumeTimeRef.current = null;
+          executePlay(currentSongRef.current, resumeAt > 0 ? resumeAt : undefined);
+          return;
+        }
         const timeSincePause = Date.now() - (lastPausedAtRef.current || Date.now());
         if (lastPausedAtRef.current > 0 && timeSincePause > 120000) {
           console.log("Paused for too long, forcing fresh stream connection...");
@@ -4981,22 +6080,25 @@ function App() {
     if (isGuest && activePartyId) return;
     if (!isShuffled) {
       if (queue.length > 0) {
-        const played = queue.slice(0, currentIndex);
-        const current = queue[currentIndex];
-        const remaining = queue.slice(currentIndex + 1);
+        const safeIdx = currentIndex >= 0 && currentIndex < queue.length ? currentIndex : -1;
+        const played = safeIdx >= 0 ? queue.slice(0, safeIdx) : [];
+        const current = safeIdx >= 0 ? queue[safeIdx] : null;
+        const remaining = safeIdx >= 0 ? queue.slice(safeIdx + 1) : [...queue];
 
         for (let i = remaining.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
         }
 
-        setQueue([...played, current, ...remaining]);
-        // currentIndex remains the same!
+        setQueue(current ? [...played, current, ...remaining] : remaining);
       }
     } else {
       setQueue([...originalQueue]);
       if (currentSong) {
-        const idx = originalQueue.findIndex(s => s.id === currentSong.id);
+        const idx = originalQueue.findIndex(s =>
+          (currentSong.id && s.id && s.id === currentSong.id) ||
+          (s.title && currentSong.title && s.title === currentSong.title && s.artist === currentSong.artist)
+        );
         setCurrentIndex(idx !== -1 ? idx : 0);
       }
     }
@@ -5914,6 +7016,7 @@ function App() {
     playlistToRemove,
     showClearHistoryConfirm,
     showClearPlaylistsConfirm,
+    showWrappedStory,
     wrappedStoryIndex,
   });
   shortcutStateRef.current = {
@@ -5944,6 +7047,7 @@ function App() {
     playlistToRemove,
     showClearHistoryConfirm,
     showClearPlaylistsConfirm,
+    showWrappedStory,
     wrappedStoryIndex,
   };
 
@@ -6003,7 +7107,8 @@ function App() {
           closeFeatureTour();
           return;
         }
-        if (s.wrappedStoryIndex >= 0) {
+        if (s.showWrappedStory) {
+          setShowWrappedStory(false);
           setWrappedStoryIndex(-1);
           return;
         }
@@ -6492,6 +7597,7 @@ function App() {
       profileCacheRef={profileCacheRef}
       onApplyPerformanceConfig={handleApplyPerformanceConfig}
       showToast={showToast}
+      onStartIslandTour={() => setIslandTourNonce((n) => n + 1)}
       t={t}
     />
   );
@@ -7993,6 +9099,7 @@ function App() {
         <React.Suspense fallback={null}>
           <WordLyricsEditorModal
             isOpen={showWordLyricsEditor}
+            t={t}
             onClose={() => setShowWordLyricsEditor(false)}
             currentSong={currentSong}
             audioSrc={audioRef.current?.src || ''}
@@ -8024,6 +9131,8 @@ function App() {
           <FullscreenPlayer
             isOpen={isWidgetMode}
             onClose={() => setIsWidgetMode(false)}
+            isGuest={isGuest}
+            activePartyId={activePartyId}
             theme={settings.theme || 'default'}
             disableAnimations={Boolean(settings?.performance?.disableAnimations)}
             reducedGpu={Boolean(settings?.performance?.reducedGpuEffects)}
@@ -8577,6 +9686,21 @@ function App() {
               syncStatus={partySyncStatus}
               onVoteSkipReached={() => handleNext()}
               onManualResync={handleManualPartyResync}
+              onPartyEvent={(ev) => {
+                if (ev.event !== 'kicked' || !ev.userId) return;
+                if (discordUser && (ev.userId === discordUser.id || ev.senderId === discordUser.id)) return;
+                recentlyKickedIdsRef.current.add(ev.userId);
+                window.setTimeout(() => recentlyKickedIdsRef.current.delete(ev.userId!), 15000);
+                const rawLang = localStorage.getItem('donpollo_language');
+                const safeLang: Language = (rawLang === 'id' || rawLang === 'en' || rawLang === 'ja' || rawLang === 'ko') ? rawLang : 'id';
+                const ti = createTranslator(safeLang);
+                const peerName = ev.name || 'Friend';
+                const peerAvatar = ev.avatar || getDefaultDiscordAvatar(ev.userId, peerName);
+                const kickedTitle = ti('diPartyPeerKickedTitle', { name: peerName });
+                const kickedSub = ti('diPartyPeerKickedSub');
+                showToast(`${kickedTitle} ${kickedSub}`, 'error');
+                pushIslandAlertRef.current('', kickedTitle, kickedSub, peerAvatar, 5500);
+              }}
               isLiked={isLiked}
               onToggleLike={toggleLike}
               onAddToPlaylist={setAddToPlaylistSong}
@@ -8590,6 +9714,8 @@ function App() {
         isOpen={showWhatsNewModal}
         onClose={closeWhatsNewModal}
         onStartTour={() => {
+          // Always show Settings → DonPollo Island toggle first so user knows where to turn it ON/OFF
+          if (activePage !== 'settings') navigate('settings');
           setFeatureTourMode('update');
           setFeatureTourStep(0);
           setShowFeatureTour(true);
@@ -8604,6 +9730,17 @@ function App() {
         stepIndex={featureTourStep}
         onStepChange={setFeatureTourStep}
         onClose={closeFeatureTour}
+        onNavigate={(page) => {
+          if (activePage !== page) navigate(page as Page);
+        }}
+        onAfterStep={(stepId) => {
+          // Right after showing where to enable/disable DonPollo Island, jump into the live in-island tour if enabled
+          if (featureTourMode === 'update' && stepId === 'dynamic-island-setting' && settingsRef.current?.dynamicIslandEnabled) {
+            setIslandTourNonce((n) => n + 1);
+            return true;
+          }
+          return false;
+        }}
         language={language}
         t={t}
       />

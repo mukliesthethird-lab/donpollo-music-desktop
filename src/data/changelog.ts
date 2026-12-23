@@ -1,6 +1,6 @@
 import type { Language } from '../translations';
 
-export const CURRENT_APP_VERSION = '1.4.4';
+export const CURRENT_APP_VERSION = '1.4.5';
 
 export interface ChangelogContent {
   features: { title: string; desc: string }[];
@@ -14,174 +14,175 @@ export interface FeatureTipItem {
   desc: string;
   targetHint: string;
   isNewInUpdate?: boolean;
+  navigateTo?: string;
 }
 
 export const RELEASE_CHANGELOG: Record<Language, ChangelogContent> = {
   id: {
     features: [
       {
-        title: 'Filter, Sort & Deteksi Duplikat Playlist',
-        desc: 'Cari lagu real-time di Playlist & Liked Songs, urutkan dengan 7 mode sort, dan bersihkan lagu duplikat lewat modal tinjau.',
+        title: 'DonPollo Island (Overlay Desktop)',
+        desc: 'Pil melayang opsional ala Dynamic Island yang mengikuti tema (termasuk Xmas topi Santa & progress candy cane), font app, warna aksen, dan default Auto-Hide ke tepi atas.',
       },
       {
-        title: 'Albums & Artists di Your Library',
-        desc: 'Filter sidebar Library ke Playlists, Albums, atau Artists, lengkap dengan tombol Follow Artist dan Save Album.',
+        title: 'Spotlight Search, Artist & Vinyl Playlists',
+        desc: 'Cari lagu & artis (slideshow) dengan auto-hide 4 detik saat idle, tampilan artis minimalis (Popular/Latest), rak playlist piringan hitam, dan navigasi Mouse 4/5.',
       },
       {
-        title: 'Smart Discord Party (Listen Along)',
-        desc: 'Tab History bersama dengan tombol Like & Add to Playlist, Skip instan untuk host, Vote-to-Skip untuk guest saat host AFK, serta tombol Re-sync.',
+        title: 'Queue Interaktif & Avatar Pengirim',
+        desc: 'Drag & drop urutan queue, tombol Like inline, menu klik kanan ringkas, marquee judul/artis yang halus, serta avatar siapa yang request lagu saat Listen Along.',
       },
       {
-        title: 'Desain Modal Floating & Upload Cover',
-        desc: 'Modal Add to Playlist, Create, Import YouTube Music, Share, Collab, dan Change Image tampil lebih bersih, plus upload cover lokal setelah playlist dibuat.',
+        title: 'Notif Party 2 Arah & Kick yang Jelas',
+        desc: 'Host dan Guest sama-sama mendapat notif di DonPollo Island & toast saat join, keluar, tambah/hapus/clear queue, request masuk, dan kick (guest lain melihat "<nama> dikick dari party oleh host").',
       },
       {
-        title: 'Kontrol Player & Pintasan Baru',
-        desc: 'Go to Artist di menu klik kanan, scroll roda mouse pada volume, Fullscreen Player dengan klik artis & atribusi, serta tombol Esc global untuk semua modal.',
+        title: 'Sapaan Pembuka & Translasi 4 Bahasa',
+        desc: 'Sapaan Selamat Pagi/Siang/Sore/Malam dengan animasi kedip saat app dibuka, serta seluruh teks DonPollo Island & Admin/QA tersedia dalam id, en, ja, dan ko.',
       },
     ],
     fixes: [
       {
-        title: 'Perbaikan Teks Lirik Terpotong',
-        desc: 'Menormalkan skala baris lirik aktif di Fullscreen Player dan Sidebar Kanan agar kalimat panjang tidak terpotong di sisi kanan.',
+        title: 'Chat, Emoji & Event Party Kini Terkirim',
+        desc: 'Memperbaiki bug serialisasi Decimal pada GET /api/desktop/party/{id}/messages yang membuat pesan hilang diam-diam, serta mencegah lastIdRef melewati pesan user lain.',
       },
       {
-        title: 'Deteksi Duplikat & Tambah ke Playlist Lebih Ketat',
-        desc: 'Memperbaiki normalisasi judul YouTube (mis. Artist - Judul) dan mencegah lagu berbeda salah terdeteksi atau tercentang.',
+        title: 'Perbaikan Loop Join/Leave & Party Ended Instan',
+        desc: 'Menambahkan guard cancelled/generation di syncPresence, memproses kicked/ended sebelum accepted, dan membersihkan row ended lama sebelum join ulang.',
       },
       {
-        title: 'Thumbnail History & Avatar Pemilik Playlist',
-        desc: 'Memperbaiki URL thumbnail lagu di Party History dan fallback avatar Discord untuk playlist baru maupun yang sudah ada.',
+        title: 'Crossfade & Auto-Sync Listen Along',
+        desc: 'Guest kini benar-benar menjalankan crossfade milik Host tanpa menimpa localStorage, bug interval fade terpotong diperbaiki, dan auto-sync dibuat lebih santai (≤1.8 detik dibiarkan).',
       },
       {
-        title: 'Profil Kolaborator Offline & Undangan',
-        desc: 'Menampilkan nama & avatar kolaborator yang sedang offline, konfirmasi sebelum hapus kolaborator, serta undangan teman offline atau via Discord ID.',
+        title: 'Lagu Langsung Putar Saat Join & Perbaikan Queue',
+        desc: 'Memperbaiki gagal putar diam-diam saat audio.src belum termuat, menjaga originalQueue saat Shuffle aktif, auth header QA, dan untracked __pycache__.',
       },
     ],
   },
   en: {
     features: [
       {
-        title: 'Playlist Filter, Sort & Duplicate Cleanup',
-        desc: 'Filter tracks live in Playlists and Liked Songs, sort with 7 modes, and clean up duplicate tracks with a review modal.',
+        title: 'DonPollo Island (Desktop Overlay)',
+        desc: 'Optional floating Dynamic Island pill synced with your theme (including Xmas Santa hat & candy-cane progress bar), font, accent color, and Auto-Hide by default.',
       },
       {
-        title: 'Albums & Artists in Your Library',
-        desc: 'Switch the Library sidebar between Playlists, Albums, and Artists, with Follow Artist and Save Album support.',
+        title: 'Spotlight Search, Artist & Vinyl Playlists',
+        desc: 'Search songs & artists (slideshow) with 4-second idle auto-hide, minimalist Artist view (Popular/Latest), grooved vinyl playlist shelf, and Mouse 4/5 navigation.',
       },
       {
-        title: 'Smart Discord Party (Listen Along)',
-        desc: 'Shared History tab with 1-click Like & Add to Playlist, instant Skip for hosts, Vote-to-Skip for guests, and manual Re-sync.',
+        title: 'Interactive Queue & Requester Avatars',
+        desc: 'Pointer drag-and-drop reordering, inline Like button, streamlined context menu, smooth marquee titles/artists, and requester avatars during Listen Along.',
       },
       {
-        title: 'Frameless Floating Modals & Cover Upload',
-        desc: 'Unified floating UI across Add to Playlist, Create, YouTube Music Import, Share, Collab, and Change Image, including local image upload.',
+        title: 'Two-Way Party Notifications & Clear Kicks',
+        desc: 'Both Host and Guests receive alerts for joins, leaves, queue adds/removals/clears, requests, and kicks (peers see "<name> was kicked from party by the host").',
       },
       {
-        title: 'Player Controls & Global Shortcuts',
-        desc: 'Go to Artist in right-click menus, mouse-wheel volume scroll, clickable artists in Fullscreen Player, and global Esc to close any modal.',
+        title: 'Welcome Greeting & 4-Language Support',
+        desc: 'Time-aware welcome greeting with a winking animation on launch, plus full id, en, ja, and ko translations for DonPollo Island and Admin/QA.',
       },
     ],
     fixes: [
       {
-        title: 'Fixed Clipped Active Lyrics',
-        desc: 'Normalized active lyric line scaling in both Fullscreen Player and Right Sidebar so long lines wrap without right-edge clipping.',
+        title: 'Fixed Party Chat, Emoji & Event Delivery',
+        desc: 'Fixed the Decimal JSON serialization error in GET /api/desktop/party/{id}/messages that silently returned empty lists, and stopped sendMessage from skipping peer messages.',
       },
       {
-        title: 'Stricter Duplicate & Playlist Detection',
-        desc: 'Fixed YouTube-style "Artist - Title" normalization and prevented false duplicate matches or checkmarks.',
+        title: 'Fixed Join/Leave Loops & Instant Party Ended',
+        desc: 'Added cancelled/generation guards to syncPresence, prioritized kicked/ended over stale accepted rows, and cleared leftover ended rows before joining.',
       },
       {
-        title: 'Party History Artwork & Owner Avatars',
-        desc: 'Fixed truncated cover URLs in Party History and added Discord avatar fallbacks for playlist owners.',
+        title: 'Guest Crossfade & Relaxed Auto-Sync',
+        desc: 'Guests now run the Host\'s crossfade without overwriting localStorage, fixed fade intervals cancelling mid-fade, and relaxed auto-sync (untouched within 1.8s).',
       },
       {
-        title: 'Offline Collaborator Profiles & Invites',
-        desc: 'Resolved offline collaborator profiles, added removal confirmation, and enabled inviting offline friends or by Discord ID.',
+        title: 'Join Playback & Queue Stability Fixes',
+        desc: 'Fixed silent playback failures when audio.src was empty on join, preserved originalQueue during Shuffle, added QA auth headers, and untracked __pycache__.',
       },
     ],
   },
   ja: {
     features: [
       {
-        title: 'プレイリストの検索・並び替え・重複検出',
-        desc: 'リアルタイム検索、7種類のソート、重複曲の確認・削除モーダルを追加しました。',
+        title: 'DonPollo Island（デスクトップオーバーレイ）',
+        desc: 'テーマ（Xmasのサンタ帽・キャンディバー対応）、フォント、アクセント色に連動するフローティングピルを追加。デフォルトで上端へ自動収納されます。',
       },
       {
-        title: 'ライブラリにアルバムとアーティストを追加',
-        desc: '左サイドバーでプレイリスト・アルバム・アーティストを切り替え、アーティストフォローやアルバム保存に対応しました。',
+        title: 'スポットライト検索・アーティスト・レコード棚',
+        desc: '4秒自動収納の検索、アーティストスライドショー、シンプルアーティスト画面（人気/最新）、レコード風プレイリスト棚、マウス4/5戻る進むに対応。',
       },
       {
-        title: 'Discord Party アップグレード',
-        desc: '共有履歴タブ、ホストの即時スキップ、ゲストのスキップ投票、手動再同期ボタンを追加しました。',
+        title: 'インタラクティブキュー＆リクエスト者表示',
+        desc: 'ドラッグ並び替え、インラインいいね、シンプルな右クリックメニュー、長い曲名のマーキー表示、Listen Along時のリクエスト者アバターに対応。',
       },
       {
-        title: 'フローティングモーダルと画像アップロード',
-        desc: 'プレイリスト関連モーダルをフローティングデザインに統一し、作成後のローカル画像アップロードにも対応しました。',
+        title: '双方向パーティー通知＆キック識別',
+        desc: '参加・退出・キュー追加/削除/クリア・リクエスト・キックをホストとゲスト双方に通知。他のゲストにもキックか自主退出かが表示されます。',
       },
       {
-        title: 'プレーヤー操作とショートカット改善',
-        desc: '右クリックのアーティスト移動、音量ホイール操作、全画面プレーヤーのアーティストリンク、Escキーでのモーダル終了に対応しました。',
+        title: '起動時の挨拶＆4言語対応',
+        desc: '時間帯に応じた挨拶（ウィンクアニメ付き）を追加し、DonPollo IslandとAdmin/QAを4言語（id/en/ja/ko）に対応させました。',
       },
     ],
     fixes: [
       {
-        title: 'ハイライト歌詞の右端切れを修正',
-        desc: '全画面プレーヤーと右サイドバーの歌詞拡大率を調整し、長い行が切れないようにしました。',
+        title: 'パーティーチャット・絵文字・イベント配信修正',
+        desc: 'GET /api/desktop/party/{id}/messages の Decimal シリアライズエラーを修正し、sendMessage によるメッセージ取りこぼしを防止しました。',
       },
       {
-        title: '重複検出とプレイリスト判定を厳格化',
-        desc: 'YouTube形式タイトルの正規化を改善し、誤検出や誤チェックを防ぎました。',
+        title: '参加/退出ループと即終了バグを修正',
+        desc: 'syncPresence にキャンセル/世代ガードを追加し、再参加前に古い ended レコードをクリーンアップするようにしました。',
       },
       {
-        title: 'Party履歴のサムネイルとオーナーアバター修正',
-        desc: '履歴のカバーURL切り詰めを修正し、プレイリスト作成者のDiscordアバター表示に対応しました。',
+        title: 'ゲストのクロスフェードと自動同期を調整',
+        desc: 'ゲストがホストのクロスフェード設定を反映するようにし、フェード途中キャンセルを修正。自動同期も1.8秒以内は介入しないよう緩和しました。',
       },
       {
-        title: 'オフライン共同編集者の表示と招待に対応',
-        desc: 'オフラインの共同編集者プロフィール取得、削除確認ダイアログ、オフラインフレンド招待を追加しました。',
+        title: '参加直後の無音とキュー不具合を修正',
+        desc: 'audio.src 未読込時のサイレント失敗を修正し、シャッフル中の originalQueue 保持、QA認証ヘッダー追加、__pycache__ 追跡解除を行いました。',
       },
     ],
   },
   ko: {
     features: [
       {
-        title: '플레이리스트 필터, 정렬 및 중복 정리',
-        desc: '실시간 검색, 7가지 정렬 모드, 중복 곡 검토 및 삭제 모달을 추가했습니다.',
+        title: 'DonPollo Island (데스크톱 오버레이)',
+        desc: '테마(Xmas 산타 모자·캔디 진행 바 포함), 폰트, 강조 색상을 따르는 플로팅 필을 추가했으며 기본값은 상단 자동 숨김입니다.',
       },
       {
-        title: '라이브러리에 앨범 및 아티스트 추가',
-        desc: '사이드바에서 플레이리스트, 앨범, 아티스트를 전환하고 아티스트 팔로우 및 앨범 저장을 지원합니다.',
+        title: '스포트라이트 검색, 아티스트 및 바이닐 보관함',
+        desc: '4초 유휴 자동 숨김 검색, 아티스트 슬라이드, 미니멀 아티스트 화면(인기/최신), 바이닐 플레이리스트 선반, 마우스 4/5 뒤로/앞으로 이동을 지원합니다.',
       },
       {
-        title: '스마트 Discord 파티 (Listen Along)',
-        desc: '공유 재생 기록 탭, 호스트 즉시 건너뛰기, 게스트 건너뛰기 투표, 수동 재동기화를 추가했습니다.',
+        title: '인터랙티브 대기열 및 요청자 아바타',
+        desc: '드래그 순서 변경, 인라인 좋아요, 간결한 우클릭 메뉴, 긴 제목 마키 슬라이드, Listen Along 요청자 아바타 표시를 추가했습니다.',
       },
       {
-        title: '플로팅 모달 및 이미지 업로드',
-        desc: '플레이리스트 관련 모달을 플로팅 디자인으로 통일하고 생성 후 로컬 이미지 업로드를 지원합니다.',
+        title: '양방향 파티 알림 및 강퇴 구분',
+        desc: '참여·퇴장·대기열 추가/삭제/비우기·요청·강퇴 알림을 호스트와 게스트 모두에게 표시하며, 다른 게스트도 강퇴 여부를 구분해 볼 수 있습니다.',
       },
       {
-        title: '플레이어 제어 및 단축키 개선',
-        desc: '우클릭 아티스트 이동, 마우스 휠 볼륨 조절, 전체 화면 아티스트 링크, 전역 Esc 모달 닫기를 추가했습니다.',
+        title: '시작 인사 및 4개 언어 지원',
+        desc: '시간대별 환영 인사(윙크 애니메이션 포함)와 DonPollo Island·Admin/QA의 id/en/ja/ko 번역을 완료했습니다.',
       },
     ],
     fixes: [
       {
-        title: '강조된 가사 오른쪽 잘림 수정',
-        desc: '전체 화면 플레이어와 오른쪽 사이드바의 활성 가사 배율을 조정해 긴 줄이 잘리지 않도록 수정했습니다.',
+        title: '파티 채팅, 이모지 및 이벤트 전송 수정',
+        desc: 'GET /api/desktop/party/{id}/messages 의 Decimal 직렬화 오류를 수정하고 sendMessage 로 인한 메시지 누락을 방지했습니다.',
       },
       {
-        title: '중복 감지 및 플레이리스트 확인 정확도 향상',
-        desc: 'YouTube 형식 제목 정규화를 개선해 잘못된 중복 판정과 체크 표시를 방지했습니다.',
+        title: '참여/퇴장 반복 및 즉시 종료 오류 수정',
+        desc: 'syncPresence 에 취소/세대 가드를 추가하고 재참여 전 남은 ended 행을 정리하도록 수정했습니다.',
       },
       {
-        title: '파티 기록 썸네일 및 소유자 아바타 수정',
-        desc: '파티 기록 커버 URL 잘림을 해결하고 플레이리스트 소유자 Discord 아바타 표시를 보완했습니다.',
+        title: '게스트 크로스페이드 및 자동 동기화 완화',
+        desc: '게스트가 호스트의 크로스페이드를 실제로 적용하도록 수정하고 페이드 중간 취소 버그를 해결했으며, 1.8초 이내 오차는 그대로 두도록 완화했습니다.',
       },
       {
-        title: '오프라인 공동 작업자 표시 및 초대 지원',
-        desc: '오프라인 공동 작업자 프로필 조회, 제거 확인 창, 오프라인 친구 및 Discord ID 초대를 추가했습니다.',
+        title: '참여 시 미재생 및 대기열 안정성 수정',
+        desc: 'audio.src 누락 시 조용히 실패하던 문제를 수정하고 셔플 중 originalQueue 보존, QA 인증 헤더 추가, __pycache__ 추적 해제를 적용했습니다.',
       },
     ],
   },
@@ -209,7 +210,6 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: 'Impor Playlist YouTube Music',
       desc: 'Klik tombol ini untuk mengimpor playlist dari link YouTube Music (music.youtube.com) atau memasukkan kode share DP-XXXXXX dari teman.',
       targetHint: 'Your Library · Impor Playlist',
-      isNewInUpdate: true,
     },
     {
       id: 'library-pills',
@@ -217,7 +217,6 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: 'Playlists, Albums & Artists',
       desc: 'Gunakan pil ini untuk beralih antara Playlist, Album tersimpan, dan Artis yang kamu ikuti. Kamu juga bisa drag & drop lagu langsung ke playlist di daftar ini.',
       targetHint: 'Your Library · Filter & Drag',
-      isNewInUpdate: true,
     },
     {
       id: 'liked-songs',
@@ -241,18 +240,28 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       targetHint: 'Player Bar · Info & Like',
     },
     {
+      id: 'dynamic-island-setting',
+      selector: '[data-tour="dynamic-island-setting"]',
+      title: 'DonPollo Island (Aktif / Nonaktifkan)',
+      desc: 'Nyalakan atau matikan DonPollo Island di sini! Setelah aktif, kamu bisa pilih perilaku Auto-Hide (default), Hide When Paused, atau Always Visible — lengkap dengan tema, Spotlight Search (Ctrl+Shift+Space), Vinyl Playlists & navigasi Mouse 4/5.',
+      targetHint: 'Settings · DonPollo Island',
+      isNewInUpdate: true,
+      navigateTo: 'settings',
+    },
+    {
       id: 'player-actions',
       selector: '[data-tour="player-bar-center"]',
-      title: 'Kontrol Putar, Klik Kanan & Add Queue',
-      desc: 'Atur Play/Pause (Space), Shuffle (S), Repeat (R), dan Seek (←/→). Klik kanan lagu mana saja untuk Play Next, Add to Queue, Add to Playlist, atau Go to Artist.',
-      targetHint: 'Kontrol Pemutaran & Klik Kanan',
+      title: 'Kontrol Putar, Crossfade & Sync Party',
+      desc: 'Atur Play/Pause (Space), Shuffle (S), Repeat (R), dan Seek (←/→). Di v1.4.5, Guest otomatis ikut Crossfade Host tanpa menimpa setting pribadi & auto-sync lebih santai.',
+      targetHint: 'Pemutaran · Crossfade & Sync',
+      isNewInUpdate: true,
     },
     {
       id: 'queue-toggle',
       selector: '[data-tour="queue-toggle"]',
-      title: 'Queue (Drag & Drop), Lirik & Listen Along',
-      desc: 'Buka panel kanan untuk menggeser (drag & drop) urutan lagu di Queue, membaca lirik sinkron 60fps, atau pakai History & Vote Skip saat Listen Along bareng teman.',
-      targetHint: 'Sidebar Kanan · Queue & Lirik',
+      title: 'Queue 2 Arah, Avatar & Party Chat',
+      desc: 'Lihat siapa yang request lagu, terima notif 2 arah (Host ↔ Guest, termasuk status kick), dan gunakan Party Chat, Emoji, serta Re-sync manual di pojok kanan bawah.',
+      targetHint: 'Queue & Listen Along Baru',
       isNewInUpdate: true,
     },
     {
@@ -261,14 +270,14 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: 'Scroll Volume, Mute & Fullscreen',
       desc: 'Scroll roda mouse di atas kontrol volume untuk ubah suara ±5%, klik ikon speaker (M) untuk mute, atau klik Fullscreen (F) untuk mode layar penuh.',
       targetHint: 'Player Bar · Volume & Layar Penuh',
-      isNewInUpdate: true,
     },
     {
       id: 'topbar-tools',
       selector: '[data-tour="topbar-tools"]',
-      title: 'Command Palette, Pintasan & Changelog',
-      desc: 'Tekan Ctrl+K untuk Command Palette (cari lagu atau ganti tema instan), "?" untuk daftar pintasan keyboard, atau klik ikon Changelog untuk catatan pembaruan.',
-      targetHint: 'Top Bar · Alat & Pintasan',
+      title: 'Command Palette, Changelog & DonPollo Island',
+      desc: 'Tekan Ctrl+K untuk Command Palette, "?" untuk pintasan, atau ikon Changelog. Aktifkan DonPollo Island (default Auto-Hide) lewat Settings!',
+      targetHint: 'Top Bar · Alat & Island',
+      isNewInUpdate: true,
     },
   ],
   en: [
@@ -292,7 +301,6 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: 'Import YouTube Music Playlist',
       desc: 'Click here to import any YouTube Music playlist link (music.youtube.com) or enter a DP-XXXXXX share code.',
       targetHint: 'Your Library · Import Playlist',
-      isNewInUpdate: true,
     },
     {
       id: 'library-pills',
@@ -300,7 +308,6 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: 'Playlists, Albums & Artists',
       desc: 'Switch your Library sidebar between Playlists, saved Albums, and followed Artists—or drag & drop tracks straight into any playlist.',
       targetHint: 'Your Library · Filter & Drag',
-      isNewInUpdate: true,
     },
     {
       id: 'liked-songs',
@@ -324,18 +331,28 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       targetHint: 'Player Bar · Info & Like',
     },
     {
+      id: 'dynamic-island-setting',
+      selector: '[data-tour="dynamic-island-setting"]',
+      title: 'DonPollo Island (Enable / Disable)',
+      desc: 'Toggle DonPollo Island ON or OFF right here! Once enabled, pick Auto-Hide (default), Hide When Paused, or Always Visible — with live theme sync, Spotlight Search (Ctrl+Shift+Space), Vinyl Playlists & Mouse 4/5 navigation.',
+      targetHint: 'Settings · DonPollo Island',
+      isNewInUpdate: true,
+      navigateTo: 'settings',
+    },
+    {
       id: 'player-actions',
       selector: '[data-tour="player-bar-center"]',
-      title: 'Playback, Right-Click & Add to Queue',
-      desc: 'Use Play/Pause (Space), Shuffle (S), Repeat (R), and Seek (←/→). Right-click any track anywhere for Play Next, Add to Queue, Add to Playlist, or Go to Artist.',
-      targetHint: 'Playback & Right-Click Menu',
+      title: 'Playback, Crossfade & Party Sync',
+      desc: 'Use Play/Pause (Space), Shuffle (S), Repeat (R), and Seek (←/→). In v1.4.5, Guests mirror the Host\'s crossfade without overwriting local settings & auto-sync is calmer.',
+      targetHint: 'Playback · Crossfade & Sync',
+      isNewInUpdate: true,
     },
     {
       id: 'queue-toggle',
       selector: '[data-tour="queue-toggle"]',
-      title: 'Queue (Drag & Drop), Lyrics & Listen Along',
-      desc: 'Open the right panel to drag & drop Queue tracks, follow 60fps synced lyrics, or use History & Vote Skip in Discord Parties.',
-      targetHint: 'Right Panel · Queue & Lyrics',
+      title: '2-Way Queue, Avatars & Party Chat',
+      desc: 'See who requested each track, receive 2-way alerts (Host ↔ Guest, including distinct kicks), and use Party Chat, Emojis & manual Re-sync at the bottom right.',
+      targetHint: 'New Queue & Listen Along',
       isNewInUpdate: true,
     },
     {
@@ -344,14 +361,14 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: 'Scroll Volume, Mute & Fullscreen',
       desc: 'Scroll your mouse wheel over the volume slider (±5%), press M to mute, or open Fullscreen (F) for lyrics and 3D cover tilt.',
       targetHint: 'Player Bar · Volume & Fullscreen',
-      isNewInUpdate: true,
     },
     {
       id: 'topbar-tools',
       selector: '[data-tour="topbar-tools"]',
-      title: 'Command Palette, Shortcuts & Changelog',
-      desc: 'Press Ctrl+K for the Command Palette (jump anywhere or switch themes), "?" for all keyboard shortcuts, or click Changelog to revisit updates.',
-      targetHint: 'Top Bar · Tools & Shortcuts',
+      title: 'Command Palette, Changelog & DonPollo Island',
+      desc: 'Press Ctrl+K for Command Palette, "?" for shortcuts, or open Changelog anytime. Turn on DonPollo Island (Auto-Hide by default) inside Settings!',
+      targetHint: 'Top Bar · Tools & Island',
+      isNewInUpdate: true,
     },
   ],
   ja: [
@@ -375,7 +392,6 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: 'YouTube Musicプレイリストをインポート',
       desc: 'YouTube Music (music.youtube.com) のリンクまたは DP-XXXXXX 共有コードからインポートできます。',
       targetHint: 'Your Library · インポート',
-      isNewInUpdate: true,
     },
     {
       id: 'library-pills',
@@ -383,7 +399,6 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: 'プレイリスト・アルバム・アーティスト',
       desc: 'サイドバーをプレイリスト、保存したアルバム、フォロー中のアーティストに切り替えられます。曲をドラッグ＆ドロップして追加も可能です。',
       targetHint: 'Your Library · フィルター',
-      isNewInUpdate: true,
     },
     {
       id: 'liked-songs',
@@ -407,18 +422,28 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       targetHint: 'プレーヤーバー · 曲情報',
     },
     {
+      id: 'dynamic-island-setting',
+      selector: '[data-tour="dynamic-island-setting"]',
+      title: 'DonPollo Island（オン / オフ）',
+      desc: 'ここで DonPollo Island をいつでも有効・無効にできます。Auto-Hide（デフォルト）・一時停止時非表示・常に表示を選べ、テーマ連動・スポットライト検索（Ctrl+Shift+Space）・レコード棚・マウス4/5にも対応。',
+      targetHint: '設定 · DonPollo Island',
+      isNewInUpdate: true,
+      navigateTo: 'settings',
+    },
+    {
       id: 'player-actions',
       selector: '[data-tour="player-bar-center"]',
-      title: '再生制御・右クリック・キュー追加',
-      desc: '再生/停止 (Space)、シャッフル (S)、リピート (R)。曲を右クリックすると「次に再生」「キューに追加」「プレイリストに追加」「アーティストへ移動」が使えます。',
-      targetHint: '再生と右クリックメニュー',
+      title: '再生・クロスフェード・パーティー同期',
+      desc: 'v1.4.5ではゲストも個人設定を上書きせずホストのクロスフェードを再現。自動同期も1.8秒以内は介入しない快適な調整になりました。',
+      targetHint: '再生 · クロスフェード＆同期',
+      isNewInUpdate: true,
     },
     {
       id: 'queue-toggle',
       selector: '[data-tour="queue-toggle"]',
-      title: 'キュー (ドラッグ並び替え)・歌詞・Listen Along',
-      desc: '右パネルを開いてキューをドラッグで並び替えたり、同期歌詞やパーティー履歴・スキップ投票を使えます。',
-      targetHint: '右パネル · キューと歌詞',
+      title: '双方向キュー・アバター・チャット',
+      desc: 'リクエスト者アバター表示、双方向通知（キック識別対応）、右下のパーティーチャット・絵文字・手動再同期を利用できます。',
+      targetHint: 'キュー＆Listen Along強化',
       isNewInUpdate: true,
     },
     {
@@ -427,14 +452,14 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: '音量ホイール・ミュート・全画面',
       desc: '音量上でホイール操作 (±5%)、M キーでミュート、全画面ボタン (F) で歌詞全画面モードを開けます。',
       targetHint: 'プレーヤーバー · 音量と全画面',
-      isNewInUpdate: true,
     },
     {
       id: 'topbar-tools',
       selector: '[data-tour="topbar-tools"]',
-      title: 'コマンドパレット・ショートカット・更新履歴',
-      desc: 'Ctrl+K でコマンドパレット、? でショートカット一覧、左のアイコンからいつでも更新履歴とガイドを開けます。',
-      targetHint: 'トップバー · ツール',
+      title: 'コマンドパレット・更新履歴・Island',
+      desc: 'Ctrl+K でコマンドパレット、? でショートカット一覧。設定から DonPollo Island（デフォルト自動収納）を有効にできます。',
+      targetHint: 'トップバー · ツール & Island',
+      isNewInUpdate: true,
     },
   ],
   ko: [
@@ -458,7 +483,6 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: 'YouTube Music 재생목록 가져오기',
       desc: 'YouTube Music (music.youtube.com) 링크나 DP-XXXXXX 공유 코드로 재생목록을 가져올 수 있습니다.',
       targetHint: 'Your Library · 가져오기',
-      isNewInUpdate: true,
     },
     {
       id: 'library-pills',
@@ -466,7 +490,6 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: '플레이리스트, 앨범 및 아티스트',
       desc: '사이드바에서 플레이리스트, 저장한 앨범, 팔로우한 아티스트를 전환하고 곡을 드래그 앤 드롭으로 추가하세요.',
       targetHint: 'Your Library · 필터 및 드래그',
-      isNewInUpdate: true,
     },
     {
       id: 'liked-songs',
@@ -490,18 +513,28 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       targetHint: '플레이어 바 · 정보 및 좋아요',
     },
     {
+      id: 'dynamic-island-setting',
+      selector: '[data-tour="dynamic-island-setting"]',
+      title: 'DonPollo Island (켜기 / 끄기)',
+      desc: '여기에서 DonPollo Island를 언제든 켜고 끌 수 있습니다. Auto-Hide(기본)·일시정지 시 숨김·항상 표시 모드를 선택할 수 있으며 테마 동기화, 스포트라이트 검색(Ctrl+Shift+Space), 바이닐 재생목록, 마우스 4/5 이동을 지원합니다.',
+      targetHint: '설정 · DonPollo Island',
+      isNewInUpdate: true,
+      navigateTo: 'settings',
+    },
+    {
       id: 'player-actions',
       selector: '[data-tour="player-bar-center"]',
-      title: '재생 제어, 우클릭 & 대기열 추가',
-      desc: '재생/일시정지 (Space), 셔플 (S), 반복 (R). 곡을 우클릭해 다음 재생, 대기열 추가, 플레이리스트 추가, 아티스트 이동을 사용하세요.',
-      targetHint: '재생 및 우클릭 메뉴',
+      title: '재생, 크로스페이드 & 파티 동기화',
+      desc: 'v1.4.5에서는 게스트도 개인 설정을 덮어쓰지 않고 호스트의 크로스페이드를 따라가며, 자동 동기화도 1.8초 이내에는 개입하지 않아 더 자연스럽습니다.',
+      targetHint: '재생 · 크로스페이드 및 동기화',
+      isNewInUpdate: true,
     },
     {
       id: 'queue-toggle',
       selector: '[data-tour="queue-toggle"]',
-      title: '대기열 (드래그 정렬), 가사 & Listen Along',
-      desc: '오른쪽 패널에서 드래그 앤 드롭으로 대기열을 정렬하고 동기화된 가사, 파티 기록, 건너뛰기 투표를 이용하세요.',
-      targetHint: '오른쪽 패널 · 대기열과 가사',
+      title: '양방향 대기열, 아바타 & 파티 채팅',
+      desc: '요청자 아바타 표시, 양방향 알림(강퇴 구분 포함), 우측 하단 파티 채팅·이모지·수동 재동기화를 사용하세요.',
+      targetHint: '대기열 & Listen Along 업데이트',
       isNewInUpdate: true,
     },
     {
@@ -510,14 +543,14 @@ export const FEATURE_TIPS: Record<Language, FeatureTipItem[]> = {
       title: '볼륨 휠, 음소거 & 전체 화면',
       desc: '볼륨 위에서 마우스 휠로 ±5% 조절하거나 M 키로 음소거, 전체 화면(F)으로 가사 모드를 열 수 있습니다.',
       targetHint: '플레이어 바 · 볼륨 및 전체 화면',
-      isNewInUpdate: true,
     },
     {
       id: 'topbar-tools',
       selector: '[data-tour="topbar-tools"]',
-      title: '명령 팔레트, 단축키 & 변경 내역',
-      desc: 'Ctrl+K로 명령 팔레트, ?로 단축키 모음을 열고, 변경 내역 아이콘에서 언제든 업데이트와 가이드를 다시 확인하세요.',
-      targetHint: '상단 바 · 도구',
+      title: '명령 팔레트, 변경 내역 & Island',
+      desc: 'Ctrl+K로 명령 팔레트, ?로 단축키를 열고 설정에서 DonPollo Island(기본 상단 자동 숨김)를 켜 보세요.',
+      targetHint: '상단 바 · 도구 & Island',
+      isNewInUpdate: true,
     },
   ],
 };

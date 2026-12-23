@@ -555,6 +555,10 @@ export const WrappedStoryModal: React.FC<WrappedStoryModalProps> = ({
 
     return () => {
       cancelled = true;
+      if (fadeTimerRef.current) {
+        window.clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
     };
   }, [isOpen, desiredSrc]);
 
